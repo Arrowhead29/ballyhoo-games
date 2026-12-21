@@ -20,8 +20,10 @@ final class GameHost {
     init?(file: (String) -> URL?) {
         func text(_ name: String) -> String? { file(name).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
         let scripts = Rules.scripts.compactMap { text($0 + ".js.txt") }
-        guard scripts.count == Rules.scripts.count, let words = text("words.json"),
-              let rules = Rules(scripts: scripts, words: words) else { return nil }
+        var data: [String: String] = [:]
+        for name in Rules.data { data[name] = text(name + ".json") }
+        guard scripts.count == Rules.scripts.count, data.count == Rules.data.count,
+              let rules = Rules(scripts: scripts, data: data) else { return nil }
         self.rules = rules
         var files: [String: (data: Data, type: String)] = [:]
         for (path, name, type) in [("/", "phone.html", "text/html; charset=utf-8"), ("/display.woff2", "display.woff2", "font/woff2"),

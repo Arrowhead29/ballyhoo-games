@@ -18,6 +18,10 @@ body.eights{background:linear-gradient(180deg,#11563F 0%,#0A3528 55%,#06231A 100
 body.liars{background:linear-gradient(180deg,#5A3820 0%,#3A2213 55%,#22130A 100%)}
 body.moonrise{background:linear-gradient(180deg,#050A1C 0%,#0B1638 60%,#13204D 100%)}
 body.fictionary{background:linear-gradient(180deg,#3E1626 0%,#2A0F1C 55%,#1A0911 100%)}
+body.oddone{background:linear-gradient(180deg,#16626A 0%,#0B3B41 55%,#052024 100%)}
+.words{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.words>*{min-height:44px;border-radius:12px;background:rgba(246,235,217,.1);display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 10px;font:600 16px/1.15 Display,serif;font-variation-settings:"SOFT" 60}
+.words button.on{background:rgba(242,178,27,.3);box-shadow:inset 0 0 0 2px var(--gold)}
 button,input,textarea{font:inherit;color:inherit;border:0;margin:0;background:none;padding:0;-webkit-appearance:none;appearance:none}
 input,textarea{-webkit-user-select:text;user-select:text}
 button{cursor:pointer;touch-action:manipulation;transition:transform .12s,opacity .12s}
@@ -276,7 +280,7 @@ function joinView() {
   if (!$('name').value && store.get('bh-name')) $('name').value = store.get('bh-name');
   $('justhost').hidden = !HOST;
   const going = S.phase === 'play' || S.phase === 'teach';
-  set('jlead', going ? `${S.info.name} is on. Join now and ${S.late === 'hand' ? 'you\u2019re in at the next hand' : S.late === 'word' ? 'you\u2019re in at the next word' : 'you\u2019re in for the next game'}.` : 'You\u2019re at the table. What should we call you?');
+  set('jlead', going ? `${S.info.name} is on. Join now and ${S.late === 'hand' ? 'you\u2019re in at the next hand' : S.late === 'word' ? 'you\u2019re in at the next word' : S.late === 'round' ? 'you\u2019re in at the next round' : 'you\u2019re in for the next game'}.` : 'You\u2019re at the table. What should we call you?');
   const open = (S.seats_open || []);
   $('seats').hidden = !open.length;
   draw('seats', open, () => [h('div.kick', {}, 'Lost your seat? Tap your name'), h('div.grid2', {}, open.map(id => h('button.pick', { type: 'button', on: async () => { const r = await act({ t: 'claim', id }); if (r.ok) toast('Welcome back!'); } }, av(P(id)), P(id).name)))]);
@@ -352,7 +356,7 @@ function teachView() {
 }
 function watchView() {
   show('watch'); theme(S.game);
-  const my = me(), note = S.late === 'hand' ? 'You’re in at the next hand.' : S.late === 'word' ? 'You’re in at the next word.' : 'You’re in for the next game.';
+  const my = me(), note = S.late === 'hand' ? 'You’re in at the next hand.' : S.late === 'word' ? 'You’re in at the next word.' : S.late === 'round' ? 'You’re in at the next round.' : 'You’re in for the next game.';
   draw('watch', [S.phase, S.game, !!my, S.late], () => [h('div.mark', {}, 'Ballyhoo'), h('div.box', { style: { marginTop: '20px' } }, h('div.kick', {}, 'Now playing'), h('div.title', { style: { marginTop: '6px' } }, S.info.name),
     h('div.sub', { style: { marginTop: '10px' } }, my ? note : 'Watch the TV.'), h('div.small', { style: { marginTop: '6px' } }, my ? 'Keep this page open. It switches by itself.' : ''))]);
 }
@@ -559,6 +563,58 @@ GAMES.moonrise = {
   },
   bigBack(g) {
     const e = h('div.roleback', { style: { height: '360px' } }, svg('0 0 24 24', '<path d="M15 3a9 9 0 1 0 6 15.7A7.5 7.5 0 0 1 15 3Z" fill="#F2B21B"/>', 64), press('Hold to see who you are'));
+    e.querySelector('.press').style.position = 'static'; e.querySelector('.press').style.transform = 'none';
+    peek(e, () => this.open(S.g), () => this.close());
+    return e;
+  }
+};
+
+// Odd One Out: the held card says the secret word, or that you're the one who doesn't know it.
+// Both cards look alike, and the screen around them is the same for everyone.
+GAMES.oddone = {
+  built: '',
+  render() {
+    const g = S.g, m = g.me, st = g.stage, mine = st === 'clues' && g.speaker === S.you;
+    if (this.built !== 'oddone') { this.built = 'oddone'; for (const k of ['oa', 'ob']) delete drawn[k]; $('play').replaceChildren(h('div.part', { id: 'oa' }), h('div.part', { id: 'ob' })); }
+    const out = g.outsider ? P(g.outsider) : null;
+    const head = { deal: 'What’s the word?', clues: mine ? 'Your turn' : P(g.speaker || S.you).name + '’s clue', talk: 'Who doesn’t know?', vote: 'Who’s the odd one out?', reveal: 'The votes', guess: g.outsider === S.you ? 'One guess' : out && out.name + ' is guessing', result: 'Round ' + g.round, done: 'Round ' + g.round }[st];
+    const sub = { deal: 'Hold the card to see the secret word. One of you won’t get it.', clues: mine ? 'Say one word out loud that hints at the secret. Not too obvious!' : 'Listen closely.', talk: 'Talk it over. Tap Ready when you want to vote.', vote: 'Tap who you think doesn’t know the word.', reveal: 'Watch the TV.', guess: g.outsider === S.you ? 'Pick the word you think was the secret.' : 'Watch the TV.', result: '', done: '' }[st];
+    draw('oa', [st, g.round, g.category, mine, g.speaker, g.outsider], () => [h('div.spread.meta', {}, h('span', {}, `Odd One Out \u00b7 Round ${g.round} of ${g.rounds}`), h('span', { id: 'oclock', style: { color: 'var(--cream)' } })),
+      h('div.title' + (mine ? '.gold' : ''), {}, head), sub ? h('div.small', { style: { fontSize: '16px' } }, sub) : null,
+      h('div.chip', { style: { alignSelf: 'flex-start' } }, h('span', { style: { padding: '0 6px', fontWeight: '800' } }, g.category)),
+      st === 'deal' ? null : this.strip(g)]);
+    draw('ob', [st, m, g.words, mine, g.ready, g.voted, g.gained, g.scores[S.you]], () => {
+      const grid = h('div.words', {}, g.words.map(w => h('div', {}, w)));
+      if (st === 'deal') return [this.bigBack(g), h('button.btn.go', { type: 'button', disabled: m.ready, on: () => act({ t: 'seen' }) }, m.ready ? 'Waiting for everyone…' : 'Got it')];
+      if (st === 'clues') return [mine ? h('button.btn.go', { type: 'button', on: () => act({ t: 'said' }) }, 'Done, I said my word') : null, grid];
+      if (st === 'talk') return [h('button.btn' + (m.ready ? '.go' : '.line'), { type: 'button', on: () => act({ t: 'ready' }) }, m.ready ? 'Ready to vote \u2713' : 'Ready to vote'), h('div.small', { style: { textAlign: 'center' } }, `${g.ready || 0} of ${g.seats.length} ready. Most of the room moves it to a vote.`), grid];
+      if (st === 'vote') return [h('div.grid2', {}, g.seats.filter(id => id !== S.you).map(id => h('button.pick' + (m.vote === id ? '.on' : ''), { type: 'button', on: () => act({ t: 'vote', who: id }) }, av(P(id)), h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, P(id).name)))),
+        h('div.small', { style: { textAlign: 'center' } }, m.vote ? 'You can change your vote until time’s up.' : `${g.voted || 0} of ${g.seats.length} have voted.`)];
+      if (st === 'guess' && g.outsider === S.you) return h('div.words', {}, g.words.map((w, i) => h('button', { type: 'button', on: () => act({ t: 'guess', i }) }, w)));
+      if (st === 'result' || st === 'done') { const n = (g.gained || {})[S.you] || 0; return h('div.box', {}, h('div.kick', {}, 'This round'), h('div.title', { style: { fontSize: '30px', marginTop: '6px' } }, n ? `+${n} for you` : 'No points this round'), h('div.small', { style: { marginTop: '6px' } }, `The word was ${g.words[g.secret]}. You have ${g.scores[S.you] || 0} points.`)); }
+      return grid;
+    });
+    this.tick();
+  },
+  tick() { const e = $('oclock'); if (!e || !S.g) return; e.textContent = ['clues', 'talk', 'vote', 'guess'].includes(S.g.stage) ? clock(left(S.g.left)) : ''; },
+  card(g) {
+    const m = g.me, odd = m.outsider;
+    return h('div.rolecard', {}, h('div.emblem', {}, svg('0 0 24 24', '<circle cx="9" cy="12" r="4" fill="none" stroke="#F6EBD9" stroke-width="2"/><path d="M13 12h8M18 12v3M21 12v2" stroke="#F2B21B" stroke-width="2" stroke-linecap="round"/>', 58)),
+      h('div.kick', { style: { color: '#6E6656' } }, odd ? 'You are the' : 'The secret word is'), h('div.d', { style: { fontSize: odd ? '48px' : '52px', lineHeight: '1.05', marginTop: '-4px', overflowWrap: 'anywhere' } }, odd ? 'Odd one out' : g.words[m.secret]),
+      h('div', { style: { fontSize: '16px', lineHeight: '1.4', color: '#3A332A' } }, odd ? 'You don’t know the word. Listen, blend in, and if you’re caught, guess it.' : 'Hint at it without giving it away to the odd one out.'),
+      h('div.small', { style: { color: '#6E6656' } }, 'Category: ' + g.category));
+  },
+  open(g) { const pop = $('rolepop'); pop.replaceChildren(this.card(g)); pop.hidden = false; buzz('tick'); },
+  close() { $('rolepop').hidden = true; },
+  strip(g) {
+    const e = h('button.box.row', { type: 'button', style: { gap: '14px', textAlign: 'left', width: '100%', touchAction: 'none' } },
+      h('div', { style: { width: '54px', height: '74px', flex: 'none', borderRadius: '10px', background: 'radial-gradient(circle at 50% 42%,rgba(242,178,27,.22),transparent 60%),#0B3B41', boxShadow: 'inset 0 0 0 3px #0B3B41,inset 0 0 0 4px rgba(242,178,27,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '800 30px/1 Display,serif', color: 'var(--gold)' } }, '?'),
+      h('div', {}, h('div', { style: { fontWeight: '800' } }, 'Your card'), h('div.small', {}, 'Hold to see the secret word.')));
+    peek(e, () => this.open(S.g), () => this.close());
+    return e;
+  },
+  bigBack(g) {
+    const e = h('div.roleback', { style: { height: '340px', background: 'radial-gradient(circle at 50% 42%,rgba(242,178,27,.22),transparent 60%),#0B3B41', boxShadow: 'inset 0 0 0 6px #0B3B41,inset 0 0 0 8px rgba(242,178,27,.7),0 24px 50px rgba(0,0,0,.5)' } }, h('div.d', { style: { fontSize: '96px', color: 'var(--gold)' } }, '?'), press('Hold to see the word'));
     e.querySelector('.press').style.position = 'static'; e.querySelector('.press').style.transform = 'none';
     peek(e, () => this.open(S.g), () => this.close());
     return e;

@@ -1,0 +1,212 @@
+// Odd One Out. Everyone's phone shows the same secret word from a grid of sixteen on the TV,
+// except one player, the odd one out, who only knows the category. Going around the room, each
+// player says one word out loud that hints at the secret. Then everyone votes for who doesn't
+// know it. A caught odd one out gets one guess at the word to steal the round.
+// Scoring: +1 for each vote on the odd one out, +3 to the odd one out for getting away with it,
+// +2 to the odd one out for being caught but guessing the word.
+// The categories in oddone.json are our own.
+(function () {
+  'use strict';
+  var DEAL_MS = 15000, CLUE_MS = 20000, VOTE_MS = 45000, GUESS_MS = 30000, RESULT_MS = 8000, EARLY_MS = 1200, PAUSE_MS = 1500;
+  // The reveal: each vote shows in turn, then who the odd one out was.
+  var VOTE_SHOW_MS = 700, VERDICT_MS = 4500;
+
+  function pickCategory(c, g) {
+    var all = c.data.oddone || [], fresh = all.filter(function (x) { return c.used.indexOf(x.name) < 0 && g.had.indexOf(x.name) < 0; });
+    if (!fresh.length) { c.used.length = 0; fresh = all.filter(function (x) { return g.had.indexOf(x.name) < 0; }); }
+    if (!fresh.length) fresh = all;
+    var x = fresh[c.rand(fresh.length)];
+    c.used.push(x.name); g.had.push(x.name);
+    return x;
+  }
+
+  function round(c, g) {
+    g.round++;
+    c.latecomers().forEach(function (id) { g.seats.push(id); g.scores[id] = 0; });
+    var cat = pickCategory(c, g);
+    g.category = cat.name; g.words = c.shuffle(cat.words.slice()).slice(0, 16); g.secret = c.rand(g.words.length);
+    // Nobody is the odd one out twice running if it can be helped.
+    var pool = g.seats.filter(function (id) { return c.on(id) && id !== g.outsider; });
+    if (!pool.length) pool = g.seats.slice();
+    g.outsider = pool[c.rand(pool.length)];
+    var start = c.rand(g.seats.length);
+    g.order = g.seats.slice(start).concat(g.seats.slice(0, start));
+    g.ready = {}; g.votes = {}; g.guess = null; g.caught = null; g.gained = {}; g.voters = [];
+    g.stage = 'deal'; g.until = c.now + DEAL_MS; g.clue = -1;
+    g.move = { n: ++g.moves, kind: 'deal' };
+    c.cut(); c.sound('deal');
+    c.say('Round ' + g.round + '. The category is ' + g.category + '. Hold your phone to see the word.', 400);
+    c.changed();
+  }
+
+  function nextClue(c, g) {
+    do { g.clue++; } while (g.clue < g.order.length && !c.on(g.order[g.clue]));
+    if (g.clue >= g.order.length) return talk(c, g);
+    g.stage = 'clues'; g.since = c.now; g.until = c.now + CLUE_MS;
+    g.move = { n: ++g.moves, kind: 'clue', by: g.order[g.clue] };
+    c.sound('tick');
+    c.say(c.name(g.order[g.clue]) + '.', 0);
+    c.buzz(g.order[g.clue], 'turn');
+    c.changed();
+  }
+
+  function talk(c, g) {
+    g.stage = 'talk'; g.until = c.now + g.talk * 1000; g.ready = {};
+    g.move = { n: ++g.moves, kind: 'talk' };
+    c.say('Who doesn\u2019t know the word? Talk it over.', 200);
+    c.changed();
+  }
+
+  function vote(c, g) {
+    g.stage = 'vote'; g.until = c.now + VOTE_MS; g.votes = {};
+    g.move = { n: ++g.moves, kind: 'vote' };
+    c.sound('gong');
+    c.say('Vote for the odd one out.', 300);
+    g.seats.forEach(function (id) { c.buzz(id, 'turn'); });
+    c.changed();
+  }
+
+  function present(c, g) { return g.seats.filter(function (id) { return c.on(id); }); }
+
+  function reveal(c, g) {
+    var tally = {}, top = 0, best = [];
+    Object.keys(g.votes).forEach(function (id) { tally[g.votes[id]] = (tally[g.votes[id]] || 0) + 1; });
+    Object.keys(tally).forEach(function (t) { if (tally[t] > top) { top = tally[t]; best = [t]; } else if (tally[t] === top) best.push(t); });
+    g.caught = best.length === 1 && best[0] === g.outsider;
+    g.voters = g.order.filter(function (id) { return g.votes[id]; });
+    g.voters.forEach(function (id) { if (g.votes[id] === g.outsider) gain(g, id, 1); });
+    g.stage = 'reveal';
+    var showing = VOTE_SHOW_MS * g.voters.length;
+    g.until = c.now + showing + VERDICT_MS; g.total = showing + VERDICT_MS;
+    g.move = { n: ++g.moves, kind: 'reveal' };
+    c.cut();
+    for (var i = 0; i < g.voters.length; i++) c.sound('tick', VOTE_SHOW_MS * (i + 1));
+    var who = c.name(g.outsider);
+    if (g.caught) { c.sound('banish', showing + 300); c.say('Caught! ' + who + ' was the odd one out.', showing + 400); }
+    else { c.sound('fooled', showing + 300); c.say('Wrong! ' + who + ' was the odd one out all along.', showing + 400); }
+    c.changed();
+  }
+
+  function guess(c, g) {
+    g.stage = 'guess'; g.until = c.now + GUESS_MS;
+    g.move = { n: ++g.moves, kind: 'guess' };
+    c.say(c.name(g.outsider) + ', you get one guess at the word.', 200);
+    c.buzz(g.outsider, 'turn');
+    c.changed();
+  }
+
+  function gain(g, id, n) { g.gained[id] = (g.gained[id] || 0) + n; g.scores[id] = (g.scores[id] || 0) + n; }
+
+  function result(c, g) {
+    if (!g.caught) gain(g, g.outsider, 3);
+    else if (g.guess === g.secret) gain(g, g.outsider, 2);
+    g.stage = 'result'; g.until = c.now + RESULT_MS;
+    g.move = { n: ++g.moves, kind: 'result' };
+    var word = g.words[g.secret];
+    if (g.caught && g.guess === g.secret) { c.sound('real'); c.say('Got it! The word was ' + word + '.', 200); }
+    else if (g.caught) { c.sound('lose'); c.say(g.guess == null ? 'No guess. The word was ' + word + '.' : 'Not quite. The word was ' + word + '.', 200); }
+    else c.say('The word was ' + word + '.', 200);
+    c.sound('scores', 1500);
+    c.changed();
+  }
+
+  function finish(c, g) {
+    var best = Math.max.apply(null, g.seats.map(function (id) { return g.scores[id]; }));
+    var winners = g.seats.filter(function (id) { return g.scores[id] === best; });
+    g.stage = 'done';
+    c.done({ winners: winners, scores: g.scores, line: winners.map(c.name).join(' and ') + (winners.length > 1 ? ' win' : ' wins') + ' Odd One Out!' });
+  }
+
+  var ACT = {
+    seen: function (c, g, id) {
+      if (g.stage !== 'deal') return { ok: true };
+      g.ready[id] = true;
+      if (present(c, g).every(function (x) { return g.ready[x]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    },
+    /// The speaker is done with their word.
+    said: function (c, g, id) {
+      if (g.stage !== 'clues' || g.order[g.clue] !== id) return { ok: false, why: '' };
+      nextClue(c, g);
+      return { ok: true };
+    },
+    ready: function (c, g, id) {
+      if (g.stage !== 'talk') return { ok: false, why: '' };
+      g.ready[id] = !g.ready[id];
+      if (present(c, g).filter(function (x) { return g.ready[x]; }).length > present(c, g).length / 2) vote(c, g);
+      return { ok: true };
+    },
+    vote: function (c, g, id, m) {
+      if (g.stage !== 'vote') return { ok: false, why: 'Voting is over.' };
+      if (m.who === id || g.seats.indexOf(m.who) < 0) return { ok: false, why: '' };
+      g.votes[id] = m.who;
+      c.sound('tap');
+      if (present(c, g).every(function (x) { return g.votes[x]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    },
+    guess: function (c, g, id, m) {
+      if (g.stage !== 'guess' || id !== g.outsider) return { ok: false, why: '' };
+      var i = m.i | 0;
+      if (i < 0 || i >= g.words.length) return { ok: false, why: '' };
+      g.guess = i;
+      result(c, g);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'oddone', name: 'Odd One Out', kind: 'Hidden word', min: 3, max: 12, minutes: '10', late: 'round',
+    tagline: 'Everyone knows the secret word but one. Can you spot who\u2019s bluffing?',
+    options: [
+      { k: 'rounds', label: 'Rounds', values: [3, 5, 8], names: ['3 rounds', '5 rounds', '8 rounds'], v: 5 },
+      { k: 'talk', label: 'Talking time', values: [30, 60, 90], names: ['30 seconds', '1 minute', '90 seconds'], v: 60 }
+    ],
+    teach: [
+      'The TV shows a category and sixteen words. One of them is the secret word.',
+      'Hold your phone to see it. One of you is the odd one out and won\u2019t know it.',
+      'Going around the room, everyone says one word out loud that hints at the secret. Not too obvious!',
+      'Then vote for who doesn\u2019t know the word. Get away with it for 3 points.',
+      'Caught? You get one guess at the word. Get it right and you still score.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), round: 0, rounds: c.opt.rounds, talk: c.opt.talk, scores: {}, moves: 0, had: [], outsider: null };
+      g.seats.forEach(function (id) { g.scores[id] = 0; });
+      round(c, g);
+      return g;
+    },
+    tick: function (c, g) {
+      // A speaker whose phone is gone gets skipped, so the round keeps moving.
+      if (g.stage === 'clues' && c.away(g.order[g.clue]) && c.now - g.since > PAUSE_MS) return nextClue(c, g);
+      if (c.now < g.until) return;
+      if (g.stage === 'deal') return nextClue(c, g);
+      if (g.stage === 'clues') return nextClue(c, g);
+      if (g.stage === 'talk') return vote(c, g);
+      if (g.stage === 'vote') return reveal(c, g);
+      if (g.stage === 'reveal') return g.caught ? guess(c, g) : result(c, g);
+      if (g.stage === 'guess') return result(c, g);
+      if (g.stage === 'result') return g.round >= g.rounds ? finish(c, g) : round(c, g);
+    },
+    skip: function (c, g) {
+      if (g.stage === 'deal' || g.stage === 'talk') g.until = c.now;
+      if (g.stage === 'clues') nextClue(c, g);
+      if (g.stage === 'vote' || g.stage === 'guess') g.until = Math.min(g.until, c.now + 300);
+    },
+    canSkip: function (g) { return ['deal', 'clues', 'talk', 'vote', 'guess'].indexOf(g.stage) >= 0; },
+    view: function (c, g, who) {
+      var o = {
+        stage: g.stage, round: g.round, rounds: g.rounds, category: g.category, words: g.words, order: g.order,
+        speaker: g.stage === 'clues' ? g.order[g.clue] : null, clue: g.clue, left: g.until - c.now, scores: g.scores, seats: g.seats, move: g.move, talk: g.talk
+      };
+      if (g.stage === 'deal' || g.stage === 'talk') o.ready = Object.keys(g.ready).filter(function (id) { return g.ready[id]; }).length;
+      if (g.stage === 'vote') o.voted = Object.keys(g.votes).length;
+      if (['reveal', 'guess', 'result', 'done'].indexOf(g.stage) >= 0) { o.votes = g.votes; o.voters = g.voters; o.outsider = g.outsider; o.caught = g.caught; o.showEach = VOTE_SHOW_MS; o.total = g.total; }
+      if (g.stage === 'result' || g.stage === 'done') { o.secret = g.secret; o.guess = g.guess; o.gained = g.gained; }
+      if (g.scores[who] != null) {
+        o.me = { outsider: who === g.outsider, ready: !!g.ready[who], vote: g.votes[who] || null };
+        if (who !== g.outsider) o.me.secret = g.secret;
+      }
+      return o;
+    },
+    act: ACT
+  });
+})();

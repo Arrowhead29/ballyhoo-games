@@ -25,6 +25,13 @@ body{color:var(--cream);font:600 24px/1.3 Text,system-ui,sans-serif;-webkit-font
 #bg-day{background:linear-gradient(180deg,#5E8FC8 0%,#9DC3E6 55%,#F3D9A4 100%)}
 #bg-dawn{background:linear-gradient(180deg,#2B2E62 0%,#B5627A 52%,#F4B183 100%)}
 #bg-fictionary{background:radial-gradient(ellipse 80% 70% at 50% 22%,#4B1B2E 0%,#2C1020 58%,#190910 100%)}
+#bg-oddone{background:radial-gradient(ellipse 80% 70% at 50% 28%,#16626A 0%,#0B3B41 55%,#052024 100%)}
+.tile{position:relative;height:132px;border-radius:18px;background:#FBF5E8;color:#1E1812;box-shadow:0 12px 28px rgba(0,0,0,.35);padding:14px 16px;display:flex;align-items:center;justify-content:center;text-align:center;transition:box-shadow .3s,transform .3s,opacity .3s}
+.tile div{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font:600 34px/1.1 Display,serif;font-variation-settings:"SOFT" 60}
+.tile.win{box-shadow:0 0 0 6px var(--gold),0 0 40px rgba(242,178,27,.7);transform:scale(1.05)}
+.tile.miss{box-shadow:0 0 0 6px var(--red)}
+.tile.dim{opacity:.4}
+.tile b{position:absolute;top:-16px;left:50%;transform:translateX(-50%);padding:3px 12px;border-radius:12px;font:800 16px/1.2 Text,sans-serif;white-space:nowrap}
 #stars{position:absolute;inset:0;opacity:0;transition:opacity 1.2s;background:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 22% 42%,rgba(255,255,255,.7),transparent),radial-gradient(1.8px 1.8px at 31% 9%,#fff,transparent),radial-gradient(1.2px 1.2px at 44% 28%,rgba(255,255,255,.7),transparent),radial-gradient(1.6px 1.6px at 53% 12%,#fff,transparent),radial-gradient(1.2px 1.2px at 61% 38%,rgba(255,255,255,.6),transparent),radial-gradient(1.4px 1.4px at 68% 7%,#fff,transparent),radial-gradient(1.2px 1.2px at 88% 44%,rgba(255,255,255,.7),transparent),radial-gradient(1.6px 1.6px at 94% 14%,#fff,transparent),radial-gradient(1.2px 1.2px at 6% 52%,rgba(255,255,255,.6),transparent),radial-gradient(1.4px 1.4px at 38% 50%,rgba(255,255,255,.6),transparent),radial-gradient(1.3px 1.3px at 77% 24%,#fff,transparent)}
 #stars.on{opacity:1}
 #top{position:absolute;left:64px;top:44px;display:flex;align-items:baseline;gap:26px;z-index:5}
@@ -100,7 +107,7 @@ body{color:var(--cream);font:600 24px/1.3 Text,system-ui,sans-serif;-webkit-font
 </head>
 <body>
 <div id="stage">
-  <div class="bg on" id="bg-brand"></div><div class="bg" id="bg-eights"></div><div class="bg" id="bg-liars"></div><div class="bg" id="bg-moonrise"></div><div class="bg" id="bg-dawn"></div><div class="bg" id="bg-day"></div><div class="bg" id="bg-fictionary"></div>
+  <div class="bg on" id="bg-brand"></div><div class="bg" id="bg-eights"></div><div class="bg" id="bg-liars"></div><div class="bg" id="bg-moonrise"></div><div class="bg" id="bg-dawn"></div><div class="bg" id="bg-day"></div><div class="bg" id="bg-fictionary"></div><div class="bg" id="bg-oddone"></div>
   <div id="stars"></div>
   <div id="top"><div class="mark">Ballyhoo</div><div id="gname"></div><div id="gsub"></div></div>
   <div id="corner" hidden><div><b>Join in?</b><span id="cornernote">Scan with your camera</span></div><div class="qr" style="width:96px;height:96px"><img id="cqr" alt=""></div></div>
@@ -124,8 +131,14 @@ const drawn = {};
 /// Rebuilds a part of the screen only when what it shows has changed.
 function draw(el, sig, make) { const k = typeof el === 'string' ? el : el.id; sig = JSON.stringify(sig); if (drawn[k] === sig) return false; drawn[k] = sig; const e = typeof el === 'string' ? $(el) : el; if (e) e.replaceChildren(...[make()].flat(9).filter(Boolean)); return true; }
 const set = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; };
-/// Shrinks text until it fits its box. Whole numbers only, so it always stops.
-function fit(e, max, min) { let lo = min, hi = max; e.style.fontSize = max + 'px'; if (e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1) return; while (hi - lo > 1) { const mid = (lo + hi) >> 1; e.style.fontSize = mid + 'px'; if (e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1) lo = mid; else hi = mid; } e.style.fontSize = lo + 'px'; }
+/// Shrinks text until it fits its box. Whole numbers only, so it always stops. The display face's
+/// tall letters reach a little past their line, so that much spill doesn't count.
+function fit(e, max, min) {
+  const fits = s => { e.style.fontSize = s + 'px'; return e.scrollHeight <= e.clientHeight + Math.ceil(s * .16) && e.scrollWidth <= e.clientWidth + 1; };
+  if (fits(max)) return; let lo = min, hi = max;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+  e.style.fontSize = lo + 'px';
+}
 
 // ---- Size: the table is drawn at 1920 by 1080 and scaled to the screen.
 function size() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), st = $('stage'); st.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`; }
@@ -203,7 +216,7 @@ function render() {
   set('gsub', S.phase === 'play' && scene.sub ? scene.sub() : '');
   $('corner').hidden = !(inGame || S.phase === 'over') || !room.qr;
   if (room.qr && $('cqr').src !== room.qr) $('cqr').src = room.qr;
-  set('cornernote', S.late === 'hand' ? 'You\u2019re in next hand' : S.late === 'word' ? 'You\u2019re in next word' : inGame ? 'You\u2019re in next game' : 'Scan with your camera');
+  set('cornernote', S.late === 'hand' ? 'You\u2019re in next hand' : S.late === 'word' ? 'You\u2019re in next word' : S.late === 'round' ? 'You\u2019re in next round' : inGame ? 'You\u2019re in next game' : 'Scan with your camera');
   scene.update();
 }
 // Clocks and reveals move on their own between updates.
@@ -477,6 +490,63 @@ SCENES.moonrise = {
     });
   }
 };
+
+// ---- Odd One Out
+SCENES.oddone = {
+  sub() { return `Round ${S.g.round} of ${S.g.rounds}`; },
+  build(m) {
+    backdrop('oddone');
+    m.append(h('div.ab', { id: 'otext', style: { left: '120px', top: '170px', width: '640px', display: 'flex', flexDirection: 'column', gap: '18px' } }),
+      h('div.ab', { id: 'ogrid', style: { left: '820px', top: '176px', width: '980px', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: '22px 20px' } }),
+      h('div.ab', { id: 'oseats', style: { left: '100px', right: '100px', bottom: '56px', display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '12px 14px' } }));
+  },
+  update() { this.paint(); },
+  tick() { if (S && S.g) this.paint(); },
+  reveal(g) { const el = g.total - left(g.left), n = (g.voters || []).length; return { shown: Math.max(0, Math.min(n, Math.floor(el / g.showEach))), done: el >= g.showEach * n + 300 }; },
+  paint() {
+    const g = S.g, st = g.stage, rv = st === 'reveal' ? this.reveal(g) : { shown: (g.voters || []).length, done: true }, out = g.outsider ? P(g.outsider) : null;
+    const known = st === 'result' || st === 'done';
+    draw('ogrid', [g.words, known, g.secret, g.guess, st === 'guess'], () => g.words.map((w, i) => {
+      const win = known && i === g.secret, miss = known && g.guess === i && i !== g.secret;
+      return h('div.tile' + (win ? '.win' : '') + (miss ? '.miss' : '') + (known && !win && !miss ? '.dim' : ''), {}, h('div', {}, w),
+        win ? h('b', { style: { background: 'var(--gold)', color: '#2A1A00' } }, 'The word') : miss ? h('b', { style: { background: 'var(--red)', color: '#fff' } }, out.name + '\u2019s guess') : null);
+    }));
+    for (const e of document.querySelectorAll('#ogrid .tile div')) if (!e.dataset.fit) { e.dataset.fit = 1; fit(e, 34, 18); }
+    const t = left(g.left), clue = st === 'clues', vs = {};
+    if (st === 'reveal' || st === 'guess' || known) (g.voters || []).slice(0, rv.shown).forEach(id => { const to = g.votes[id]; vs[to] = (vs[to] || 0) + 1; });
+    draw('oseats', [g.order, g.speaker, g.clue, st, vs, rv.done, g.scores, S.players.map(p => [p.id, p.on])], () => g.order.map((id, i) => {
+      const p = P(id), speaking = clue && g.speaker === id, said = clue && i < g.clue, marked = rv.done && (st === 'reveal' || st === 'guess' || known) && id === g.outsider;
+      const a = av(p, 52); if (speaking) a.style.boxShadow = '0 0 0 5px var(--gold),0 0 30px rgba(242,178,27,.6)'; if (marked) a.style.boxShadow = '0 0 0 5px var(--red),0 0 30px rgba(228,65,43,.6)';
+      return h('div.chip', { style: { opacity: said ? .5 : p.on ? 1 : .55, background: speaking ? 'rgba(242,178,27,.2)' : 'rgba(246,235,217,.08)', fontSize: '24px' } }, a, p.name,
+        vs[id] ? h('small', { style: { color: 'var(--cream)' } }, '\u00d7' + vs[id]) : h('small', {}, String(g.scores[id] || 0)));
+    }));
+    const dots = (n, of) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '16px', marginTop: '12px' } }, h('div.dots', {}, Array.from({ length: of }, (_, i) => h('span' + (i < n ? '.on' : '')))), h('div', { style: { fontSize: '26px', fontWeight: '700' } }, `${n} of ${of}`));
+    const cat = h('div.kick', {}, `Round ${g.round} \u00b7 ${g.category}`), n = g.seats.length;
+    let els, sig;
+    if (st === 'deal') { sig = [st, g.round, g.ready]; els = [cat, h('div.big', { style: { fontSize: '96px' } }, g.category), h('div.mid', {}, 'Hold your phone to see the secret word. One of you won\u2019t get it.'), dots(g.ready || 0, n)]; }
+    else if (clue) { sig = [st, g.speaker, Math.ceil(t / 1000)]; els = [h('div.kick', {}, 'Clues \u00b7 ' + g.category), h('div.big', { style: { fontSize: '96px' } }, P(g.speaker).name), h('div.mid', {}, 'Say one word out loud that hints at the secret. Not too obvious!'), h('div', { style: { marginTop: '10px' } }, timer(t, 20000))]; }
+    else if (st === 'talk') { sig = [st, g.ready, Math.ceil(t / 1000)]; els = [cat, h('div.big', { style: { fontSize: '88px' } }, 'Who doesn\u2019t know?'), h('div.mid', {}, 'Talk it over. Tap Ready on your phone to vote early.'), h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '24px', marginTop: '10px' } }, h('div.d', { style: { fontSize: '88px' } }, clock(t)), h('div', { style: { fontSize: '26px', fontWeight: '700' } }, `${g.ready || 0} of ${n} ready`))]; }
+    else if (st === 'vote') { sig = [st, g.voted]; els = [cat, h('div.big', { style: { fontSize: '88px' } }, 'Vote on your phone'), h('div.mid', {}, 'Who\u2019s the odd one out?'), dots(g.voted || 0, n)]; }
+    else if (st === 'reveal') {
+      sig = [st, rv.shown, rv.done];
+      els = [h('div.kick', {}, 'The votes'), rv.done ? h('div.big.pop', { style: { fontSize: '120px', color: g.caught ? 'var(--gold)' : '#FFB4A6' } }, g.caught ? 'Caught!' : 'Wrong!') : h('div.big', { style: { fontSize: '88px' } }, 'Counting\u2026'),
+        rv.done ? h('div.mid.rise', {}, `${out.name} was the odd one out${g.caught ? '.' : ' all along.'}`) : null,
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' } }, g.voters.slice(0, rv.shown).slice(-7).map(id => h('div.rise', { style: { display: 'flex', alignItems: 'center', gap: '12px', fontSize: '24px', fontWeight: '700' } }, av(P(id), 36), h('span', {}, P(id).name), h('span', { style: { opacity: .5 } }, '\u2192'), av(P(g.votes[id]), 36), h('span', {}, P(g.votes[id]).name))))];
+    }
+    else if (st === 'guess') { sig = [st, Math.ceil(t / 1000)]; els = [h('div.kick', {}, 'Last chance'), h('div.big', { style: { fontSize: '96px' } }, 'One guess, ' + out.name), h('div.mid', {}, `If ${out.name} can find the secret word, they still score.`), h('div', { style: { marginTop: '10px' } }, timer(t, 30000))]; }
+    else {
+      const got = g.caught && g.guess === g.secret, gained = Object.keys(g.gained || {}).filter(id => g.gained[id]);
+      sig = [st, g.round];
+      els = [h('div.kick', {}, 'Round ' + g.round), h('div.big.pop', { style: { fontSize: '88px' } }, !g.caught ? out.name + ' got away with it' : got ? out.name + ' found it!' : 'The room wins'),
+        h('div.mid', {}, 'The word was ' + g.words[g.secret] + '.'),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '10px' } }, gained.map(id => h('div.chip.pop', { style: { fontSize: '22px' } }, av(P(id)), P(id).name, h('small', {}, '+' + g.gained[id]))))];
+    }
+    draw('otext', sig, () => els);
+    for (const e of document.querySelectorAll('#otext .big')) fitWide(e);
+  }
+};
+/// Shrinks a headline in the left column so long names never spill over.
+function fitWide(e) { if (e.dataset.fit) return; e.dataset.fit = 1; e.style.width = '640px'; e.style.lineHeight = '1.05'; let s = parseInt(e.style.fontSize) || 112; for (; s > 44; s -= 4) { e.style.fontSize = s + 'px'; if (e.offsetHeight <= 220 && e.scrollWidth <= 641) break; } e.style.fontSize = s + 'px'; }
 
 // ---- Fictionary
 SCENES.fictionary = {

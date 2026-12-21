@@ -4,12 +4,14 @@ import JavaScriptCore
 /// Runs the room and every game, which live in the `.js.txt` files. Use it from the main queue only.
 final class Rules {
     /// The room first, then each game, in the order they sit on the shelf.
-    static let scripts = ["room", "eights", "liars", "moonrise", "fictionary"]
+    static let scripts = ["room", "eights", "liars", "moonrise", "fictionary", "oddone"]
+    /// Each game's word lists, loaded under these names.
+    static let data = ["words", "oddone"]
 
     private let js: JSContext
     private let room: JSValue
 
-    init?(scripts: [String], words: String) {
+    init?(scripts: [String], data: [String: String]) {
         guard let js = JSContext() else { return nil }
         js.exceptionHandler = { _, error in print("rules: \(error?.toString() ?? "unknown error")") }
         for script in scripts { js.evaluateScript(script) }
@@ -26,7 +28,7 @@ final class Rules {
         guard let room = js.objectForKeyedSubscript("Ballyhoo"), room.isObject else { return nil }
         self.js = js
         self.room = room
-        call("loadText", "words", words)
+        for (name, text) in data { call("loadText", name, text) }
     }
 
     private var now: Double { Date().timeIntervalSince1970 * 1000 }

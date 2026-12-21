@@ -3,7 +3,7 @@
 //   node Tools/sim.mjs [games per kind] [--seed n]
 import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Ballyhoo', 'Game');
-const SCRIPTS = ['room', 'eights', 'liars', 'moonrise', 'fictionary'];
+const SCRIPTS = ['room', 'eights', 'liars', 'moonrise', 'fictionary', 'oddone'];
 const args = process.argv.slice(2), runs = +args.find(a => /^\d+$/.test(a)) || 20;
 let seed = +(args[args.indexOf('--seed') + 1]) || 7;
 Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -11,11 +11,11 @@ Math.random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483
 function load() {
   const box = { console }; vm.createContext(box);
   for (const n of SCRIPTS) vm.runInContext(fs.readFileSync(`${root}/${n}.js.txt`, 'utf8'), box, { filename: n });
-  box.Ballyhoo.load('words', JSON.parse(fs.readFileSync(`${root}/words.json`, 'utf8')));
+  for (const d of ['words', 'oddone']) box.Ballyhoo.load(d, JSON.parse(fs.readFileSync(`${root}/${d}.json`, 'utf8')));
   return box.Ballyhoo;
 }
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const SIZES = { eights: [2, 3, 5, 6, 8], liars: [2, 4, 7, 10], moonrise: [5, 6, 8, 12], fictionary: [3, 6, 12] };
+const SIZES = { eights: [2, 3, 5, 6, 8], liars: [2, 4, 7, 10], moonrise: [5, 6, 8, 12], fictionary: [3, 6, 12], oddone: [3, 4, 7, 12] };
 
 let failures = 0;
 for (const game of Object.keys(SIZES)) for (let r = 0; r < runs; r++) {
@@ -23,7 +23,7 @@ for (const game of Object.keys(SIZES)) for (let r = 0; r < runs; r++) {
   const keys = Array.from({ length: n }, (_, i) => 'key-' + String(i).padStart(14, '0'));
   B.handle('host', { t: 'hostKey', key: keys[0] }, now);
   keys.forEach((k, i) => { const a = B.handle(k, { t: 'join', name: 'P' + i }, now); if (!a.ok) throw new Error(a.why); B.connected(k, true, now); });
-  const opts = { eights: { hands: pick([1, 3]) }, liars: { dice: pick([3, 5]), wild: pick([true, false]) }, moonrise: { talk: 120, reveal: pick([true, false]) }, fictionary: { rounds: 3, write: 60 } }[game];
+  const opts = { eights: { hands: pick([1, 3]) }, liars: { dice: pick([3, 5]), wild: pick([true, false]) }, moonrise: { talk: 120, reveal: pick([true, false]) }, fictionary: { rounds: 3, write: 60 }, oddone: { rounds: pick([3, 5]), talk: 30 } }[game];
   // The room votes first, then the host picks this game anyway.
   if (n >= 3 && Math.random() < .5) { B.handle('host', { t: 'poll' }, now); keys.forEach(k => B.handle(k, { t: 'ballot', i: 0 }, now)); now += 5000; B.tick(now); if (B.view('host', now).poll?.winner == null) throw new Error('poll never decided'); now += 5000; B.tick(now); }
   B.handle('host', { t: 'setup', game, options: opts }, now);
@@ -62,6 +62,15 @@ for (const game of Object.keys(SIZES)) for (let r = 0; r < runs; r++) {
           if (g.stage === 'night' && g.me.choices && !g.me.pick) B.handle(k, { t: 'pick', who: pick(g.me.choices) }, now);
           if (g.stage === 'day' && g.me.alive && Math.random() < .05) B.handle(k, { t: 'ready' }, now);
           if (g.stage === 'vote' && g.me.alive && !g.me.vote) B.handle(k, { t: 'vote', who: Math.random() < .15 ? 'none' : pick(g.alive.filter(x => x !== v.you)) }, now);
+        }
+        if (game === 'oddone' && g.me) {
+          if (g.stage === 'deal') B.handle(k, { t: 'seen' }, now);
+          if (g.stage === 'clues' && g.speaker === v.you && Math.random() < .3) B.handle(k, { t: 'said' }, now);
+          if (g.stage === 'talk' && Math.random() < .05) B.handle(k, { t: 'ready' }, now);
+          if (g.stage === 'vote' && !g.me.vote) B.handle(k, { t: 'vote', who: pick(g.seats.filter(x => x !== v.you)) }, now);
+          if (g.stage === 'guess' && g.me.outsider && Math.random() < .3) B.handle(k, { t: 'guess', i: Math.floor(Math.random() * g.words.length) }, now);
+          if (g.stage !== 'deal' && !g.me.outsider && g.me.secret == null) throw new Error('someone who knows the word was not told it');
+          if (g.me.outsider && g.me.secret != null) throw new Error('the odd one out was told the word');
         }
         if (game === 'fictionary' && g.me) {
           if (g.stage === 'write' && !g.me.fake) {

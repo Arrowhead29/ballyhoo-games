@@ -20,7 +20,7 @@ if not a.url:
 def get(p): return json.loads(urllib.request.urlopen(a.url + p, timeout=10).read())
 def host(**m): return json.loads(urllib.request.urlopen(urllib.request.Request(a.url + "/host", json.dumps(m).encode()), timeout=10).read())
 NAMES = ["Kyle", "Jess", "Marcus", "Dana", "Theo", "Amanda", "Wu", "Priya", "Sam", "Lena", "Christopher", "Bo"][: a.players]
-OPTS = {"eights": {"hands": 1}, "liars": {"dice": 3, "wild": True}, "moonrise": {"talk": 120, "reveal": True}, "fictionary": {"rounds": 3, "write": 60}}[G]
+OPTS = {"eights": {"hands": 1}, "liars": {"dice": 3, "wild": True}, "moonrise": {"talk": 120, "reveal": True}, "fictionary": {"rounds": 3, "write": 60}, "oddone": {"rounds": 3, "talk": 30}}[G]
 errors, shots = [], set()
 def shot(pg, name, once=True):
     if not a.shots or (once and name in shots): return
@@ -43,7 +43,7 @@ with sync_playwright() as p:
         if i == 2: pg.fill("#name", NAMES[1]); pg.click("#jform .btn.go"); pg.wait_for_selector("#jnote:not([hidden])")  # a name that's taken
         pg.fill("#name", name); pg.click("#jform .btn.go"); pg.wait_for_selector("#hostroom:not([hidden])" if i == 0 else "#room:not([hidden])")
     k = ph[NAMES[0]]; time.sleep(.6); shot(tv, "tv-lobby"); shot(k, "host-lobby")
-    k.click(f"#hostroom .game:has-text('{ {'eights': 'Crazy Eights', 'liars': 'Liar', 'moonrise': 'Moonrise', 'fictionary': 'Fictionary'}[G] }')")
+    k.click(f"#hostroom .game:has-text('{ {'eights': 'Crazy Eights', 'liars': 'Liar', 'moonrise': 'Moonrise', 'fictionary': 'Fictionary', 'oddone': 'Odd One Out'}[G] }')")
     assert host(t="setup", game=G, options=OPTS)["ok"]
     time.sleep(.4); k.click("#hostroom .btn.go")
     try:
@@ -62,7 +62,7 @@ with sync_playwright() as p:
         stage = g.get("stage", st["phase"])
         shot(tv, f"tv-{stage}")
         # Someone shows up late and gets dealt in later.
-        if steps == 25 and G in ("eights", "fictionary") and len(NAMES) < 12:
+        if steps == 25 and G in ("eights", "fictionary", "oddone") and len(NAMES) < 12:
             late = phone("Late"); late.wait_for_selector("#jform"); late.fill("#name", "Late"); late.click("#jform .btn.go"); late.wait_for_selector("#watch:not([hidden])"); shot(late, "phone-late"); ph["Late"] = late
         # One phone reloads, and another loses its page and takes the seat back.
         if steps == 15 and not reloaded: reloaded = True; ph[NAMES[-1]].reload(); ph[NAMES[-1]].wait_for_selector("#play:not([hidden]), #watch:not([hidden])")
@@ -115,6 +115,18 @@ with sync_playwright() as p:
                     if g["stage"] == "day" and m["alive"] and not m.get("ready") and random.random() < .3: shot(pg, "phone-moonrise-day"); pg.click("#mb .btn")
                     if g["stage"] == "vote" and m["alive"] and not m.get("vote"): pg.click(f"#mb .pick >> nth={random.randrange(len(g['alive']))}"); shot(pg, "phone-moonrise-vote")
                     if not m["alive"]: shot(pg, "phone-moonrise-ghost")
+                if G == "oddone" and g.get("me"):
+                    m = g["me"]
+                    if m.get("outsider") and m.get("secret") is not None: errors.append("the odd one out was told the word")
+                    if g["stage"] == "deal" and not m.get("ready"):
+                        if name == NAMES[1]:
+                            box = pg.locator(".roleback").bounding_box(); pg.mouse.move(box["x"] + 100, box["y"] + 100); pg.mouse.down(); time.sleep(.3); shot(pg, "phone-oddone-card-" + ("odd" if m.get("outsider") else "word")); pg.mouse.up()
+                        shot(pg, "phone-oddone-deal"); pg.click("#ob .btn.go")
+                    if g["stage"] == "clues" and g["speaker"] == me and random.random() < .5: shot(pg, "phone-oddone-clue"); pg.click("#ob .btn.go")
+                    if g["stage"] == "talk" and not m.get("ready") and random.random() < .3: shot(pg, "phone-oddone-talk"); pg.click("#ob .btn")
+                    if g["stage"] == "vote" and not m.get("vote"): pg.click(f"#ob .pick >> nth={random.randrange(len(g['seats']) - 1)}"); shot(pg, "phone-oddone-vote")
+                    if g["stage"] == "guess" and m.get("outsider"): shot(pg, "phone-oddone-guess"); pg.click(f"#ob .words button >> nth={random.randrange(16)}")
+                    if g["stage"] == "result": shot(pg, "phone-oddone-result")
                 if G == "fictionary" and g.get("me"):
                     m = g["me"]
                     if g["stage"] == "write" and not m.get("fake"):
