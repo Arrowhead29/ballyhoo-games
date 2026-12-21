@@ -410,7 +410,8 @@ GAMES.eights = {
       this.peeking = showAlways; if (showAlways) this.peeking = false; this.paint(); };
     box.onpointercancel = () => { this.peeking = false; if (!showAlways) this.sel = -1; this.paint(); };
   },
-  choose(e) { const r = this.box.getBoundingClientRect(), x = e.clientX - r.left; let best = -1, d = 1e9; this.cards.forEach((k, i) => { const cx = k.x + this.cw / 2, dd = Math.abs(cx - x); if (x >= k.x - 4 && dd <= d) { d = dd; best = i; } }); if (best < 0 && this.cards.length) best = 0; if (best !== this.sel) { this.sel = best; if (this.peeking) buzz('tick'); } },
+  /// Later cards lie on top, so each card owns the strip of it that shows: from its left edge to the next card's.
+  choose(e) { const n = this.cards.length; if (!n) return; const x = e.clientX - this.box.getBoundingClientRect().left, best = Math.max(0, Math.min(n - 1, this.step ? Math.floor((x - this.x0) / this.step) : 0)); if (best !== this.sel) { this.sel = best; if (this.peeking) buzz('tick'); } },
   paint(y) {
     const open = this.peeking || showAlways, lift = this.peeking && y != null ? Math.max(0, Math.min(120, this.startY - y)) : 0;
     [...this.box.querySelectorAll('.card')].forEach((e, i) => {

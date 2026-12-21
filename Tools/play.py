@@ -80,10 +80,10 @@ with sync_playwright() as p:
                         c = random.choice(fits); i = g["mine"].index(c)
                         if name == NAMES[1]:  # This one holds, slides and flicks.
                             box = pg.locator("#hand").bounding_box(); cards = pg.evaluate("() => GAMES.eights.cards.map(k => k.x + GAMES.eights.cw / 2)")
-                            x, y = box["x"] + cards[i], box["y"] + box["height"] - 60
+                            x, y = box["x"] + cards[i] - pg.evaluate("() => GAMES.eights.cw / 2") + 12, box["y"] + box["height"] - 90
                             pg.mouse.move(x, y); pg.mouse.down(); time.sleep(.15); shot(pg, "phone-eights-peek"); pg.mouse.move(x, y - 50, steps=3); pg.mouse.move(x, y - 140, steps=3); pg.mouse.up()
                         else:
-                            pg.click(f"#hand .card[data-i='{i}']"); pg.click("#eplay")
+                            pg.click(f"#hand .card[data-i='{i}']", position={"x": 12, "y": 60}, force=True); pg.click("#eplay")
                         if c % 13 + 1 == 8: pg.wait_for_selector("#sheet:not([hidden])"); shot(pg, "phone-eights-suit"); pg.click(f"#sheet .suits button >> nth={random.randrange(4)}")
                     elif not g["drew"]: pg.click("#edraw")
                     else: pg.click("#eb button:has-text('Pass')")
