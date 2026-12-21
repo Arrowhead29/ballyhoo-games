@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Ballyhoo</title>
+<style>
+@font-face{font-family:Display;font-weight:100 900;src:url(display.woff2) format("woff2")}
+@font-face{font-family:Display;font-style:italic;font-weight:100 900;src:url(displayitalic.woff2) format("woff2")}
+@font-face{font-family:Text;font-weight:300 900;src:url(text.woff2) format("woff2")}
+:root{--cream:#F6EBD9;--ink:#15100D;--red:#E4412B;--gold:#F2B21B;--hred:#D42A1E;--hblk:#1B1714}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%;background:#000;overflow:hidden}
+body{color:var(--cream);font:600 24px/1.3 Text,system-ui,sans-serif;-webkit-font-smoothing:antialiased;cursor:none}
+#stage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden}
+.d{font-family:Display,Georgia,serif;font-variation-settings:"SOFT" 100;font-weight:800;letter-spacing:-.01em}
+.bg{position:absolute;inset:0;opacity:0;transition:opacity .9s}
+.bg.on{opacity:1}
+#bg-brand{background:radial-gradient(ellipse 90% 70% at 50% 0%,#46170F 0%,#1C0E0A 55%,#0D0807 100%)}
+#bg-eights{background:radial-gradient(ellipse 72% 68% at 50% 50%,#188058 0%,#0F5D42 46%,#082F22 100%)}
+#bg-liars{background:repeating-linear-gradient(92deg,rgba(255,255,255,.018) 0 3px,transparent 3px 11px),radial-gradient(ellipse 72% 68% at 50% 50%,#7A4C2A 0%,#53321B 48%,#26150A 100%)}
+#bg-moonrise{background:linear-gradient(180deg,#040919 0%,#0A1534 52%,#17255A 100%)}
+#bg-day{background:linear-gradient(180deg,#5E8FC8 0%,#9DC3E6 55%,#F3D9A4 100%)}
+#bg-dawn{background:linear-gradient(180deg,#2B2E62 0%,#B5627A 52%,#F4B183 100%)}
+#bg-fictionary{background:radial-gradient(ellipse 80% 70% at 50% 22%,#4B1B2E 0%,#2C1020 58%,#190910 100%)}
+#stars{position:absolute;inset:0;opacity:0;transition:opacity 1.2s;background:radial-gradient(1.6px 1.6px at 12% 18%,#fff,transparent),radial-gradient(1.2px 1.2px at 22% 42%,rgba(255,255,255,.7),transparent),radial-gradient(1.8px 1.8px at 31% 9%,#fff,transparent),radial-gradient(1.2px 1.2px at 44% 28%,rgba(255,255,255,.7),transparent),radial-gradient(1.6px 1.6px at 53% 12%,#fff,transparent),radial-gradient(1.2px 1.2px at 61% 38%,rgba(255,255,255,.6),transparent),radial-gradient(1.4px 1.4px at 68% 7%,#fff,transparent),radial-gradient(1.2px 1.2px at 88% 44%,rgba(255,255,255,.7),transparent),radial-gradient(1.6px 1.6px at 94% 14%,#fff,transparent),radial-gradient(1.2px 1.2px at 6% 52%,rgba(255,255,255,.6),transparent),radial-gradient(1.4px 1.4px at 38% 50%,rgba(255,255,255,.6),transparent),radial-gradient(1.3px 1.3px at 77% 24%,#fff,transparent)}
+#stars.on{opacity:1}
+#top{position:absolute;left:64px;top:44px;display:flex;align-items:baseline;gap:26px;z-index:5}
+.mark{font:900 52px/1 Display,serif;font-variation-settings:"SOFT" 100;color:var(--cream);text-shadow:0 5px 0 #B8301E}
+#gname{font-size:28px;font-weight:700;color:rgba(246,235,217,.92)}
+#gsub{font-size:24px;font-weight:600;color:rgba(246,235,217,.62)}
+#corner{position:absolute;right:64px;top:36px;display:flex;align-items:center;gap:18px;z-index:5}
+#corner div{text-align:right;line-height:1.2}
+#corner b{display:block;font-size:22px}#corner span{font-size:20px;color:rgba(246,235,217,.7)}
+.qr{background:#fff;border-radius:12px;padding:8px;display:flex}
+.qr img{display:block;width:100%;height:100%;image-rendering:pixelated}
+#scene{position:absolute;inset:0;transition:opacity .45s}
+#scene.out{opacity:0}
+#fx{position:absolute;inset:0;pointer-events:none;z-index:8}
+#pause{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(10,6,5,.72)}
+#pause div{font:800 120px/1 Display,serif;font-variation-settings:"SOFT" 100}
+#confetti{position:absolute;inset:0;z-index:15;pointer-events:none}
+.ab{position:absolute}
+.pill{display:inline-flex;align-items:center;gap:16px;padding:14px 30px;border-radius:40px;background:rgba(5,10,8,.5);font-size:26px;font-weight:600;white-space:nowrap}
+.pill em{font-style:normal;color:var(--gold);font-weight:800}
+.ring{position:absolute;left:400px;top:280px;width:1120px;height:560px;border-radius:50%;border:2px solid rgba(242,178,27,.3);box-shadow:inset 0 0 160px rgba(0,0,0,.28)}
+/* Seats */
+.seat{position:absolute;width:240px;display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .4s}
+.av{width:88px;height:88px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 46px/1 Display,serif;box-shadow:0 0 0 4px rgba(246,235,217,.18),0 10px 24px rgba(0,0,0,.35);transition:box-shadow .3s}
+.seat .nm{font-size:30px;font-weight:700;line-height:1;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat .ct{font-size:22px;font-weight:600;color:rgba(246,235,217,.72);line-height:1}
+.seat .tag{position:absolute;top:-40px;padding:5px 16px;border-radius:20px;font-size:21px;font-weight:800;white-space:nowrap}
+.seat.turn .av{box-shadow:0 0 0 6px var(--gold),0 0 0 12px rgba(242,178,27,.3),0 0 40px rgba(242,178,27,.6)}
+.seat.turn .tag{background:var(--gold);color:#2A1A00;box-shadow:0 6px 18px rgba(242,178,27,.45)}
+.seat .tag.red{background:var(--red);color:#fff}
+.seat.off .av{filter:grayscale(.6) brightness(.7)}
+.seat .away{font-size:17px;font-weight:700;color:#FFB4A6}
+.seat.gone{opacity:.42}
+/* Cards */
+.card{position:absolute;width:200px;height:280px;border-radius:16px;background:linear-gradient(160deg,#fff,#F7F1E4);box-shadow:0 18px 40px rgba(0,0,0,.38);font-family:Display,serif;font-variation-settings:"SOFT" 60}
+.card .c{position:absolute;left:8%;top:4%;display:flex;flex-direction:column;align-items:center;line-height:.95;font-weight:700}
+.card .c.r{left:auto;top:auto;right:8%;bottom:4%;transform:rotate(180deg)}
+.card .m{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.card .f{font-style:italic;font-weight:600}
+.card.h{color:var(--hred)}.card.s{color:var(--hblk)}
+.back{position:absolute;border-radius:16px;background:repeating-linear-gradient(45deg,rgba(246,235,217,.2) 0 2px,transparent 2px 15px),repeating-linear-gradient(-45deg,rgba(246,235,217,.2) 0 2px,transparent 2px 15px),#C8321F;box-shadow:0 10px 24px rgba(0,0,0,.35),inset 0 0 0 7px #C8321F,inset 0 0 0 9px rgba(246,235,217,.75)}
+.fan{position:relative;width:96px;height:46px}
+.fan span{position:absolute;bottom:0;left:32px;width:32px;height:44px;border-radius:6px;background:#C8321F;box-shadow:inset 0 0 0 3px #C8321F,inset 0 0 0 4px rgba(246,235,217,.7),0 3px 8px rgba(0,0,0,.3);transform-origin:50% 120%}
+/* Dice */
+.die{position:relative;border-radius:22%;background:linear-gradient(150deg,#FFFDF6,#EDE3CE);box-shadow:inset 0 -3px 0 rgba(0,0,0,.12),0 6px 14px rgba(0,0,0,.35);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.die i{width:62%;height:62%;margin:auto;border-radius:50%;background:#2A1C14;visibility:hidden}
+.die.hit{background:linear-gradient(150deg,#FFE7A6,#F2B21B);box-shadow:0 0 0 4px #F2B21B,0 0 26px rgba(242,178,27,.7)}
+.die.dim{opacity:.38}
+.cup{width:96px;height:96px;position:relative}
+.cup::before{content:"";position:absolute;left:8px;right:8px;top:6px;bottom:0;border-radius:14px 14px 30px 30px/14px 14px 12px 12px;background:linear-gradient(90deg,#3A2416,#6E4628 40%,#4A2D19);clip-path:polygon(14% 0,86% 0,100% 100%,0 100%);box-shadow:inset 0 -10px 0 rgba(0,0,0,.25)}
+.cup::after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:16px;border-radius:50%;background:#2A190E;box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.cup.shake{animation:shake .25s infinite alternate}
+@keyframes shake{from{transform:rotate(-7deg) translateX(-3px)}to{transform:rotate(7deg) translateX(3px)}}
+.pips{display:flex;gap:5px}.pips b{width:14px;height:14px;border-radius:3px;background:var(--cream);opacity:.85}.pips b.lost{opacity:.18}
+/* Text helpers */
+.kick{font-size:26px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.big{font:800 112px/1 Display,serif;font-variation-settings:"SOFT" 100;letter-spacing:-.01em}
+.mid{font-size:38px;font-weight:500;color:rgba(246,235,217,.88)}
+.dots{display:flex;gap:10px}.dots span{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 3px rgba(246,235,217,.4)}.dots span.on{background:var(--gold);box-shadow:none}
+.timer{width:104px;height:104px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.timer div{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800}
+.chip{display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;border-radius:40px;background:rgba(246,235,217,.08);font-size:26px;font-weight:700;white-space:nowrap}
+.chip .av{width:48px;height:48px;font-size:24px;box-shadow:none}
+.chip small{font-size:20px;color:var(--gold);font-weight:800}
+.pop{animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+.rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{transform:translateY(40px);opacity:0}}
+.idx{position:relative;border-radius:18px;background:linear-gradient(180deg,transparent 0 14px,rgba(228,65,43,.45) 14px 16px,transparent 16px),#FBF5E8;color:#1E1812;box-shadow:0 18px 40px rgba(0,0,0,.38);font-family:Display,serif;font-variation-settings:"SOFT" 50;font-weight:500;overflow:hidden}
+.idx .n{position:absolute;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+@media (prefers-reduced-motion: reduce){.pop,.rise,.cup.shake{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg on" id="bg-brand"></div><div class="bg" id="bg-eights"></div><div class="bg" id="bg-liars"></div><div class="bg" id="bg-moonrise"></div><div class="bg" id="bg-dawn"></div><div class="bg" id="bg-day"></div><div class="bg" id="bg-fictionary"></div>
+  <div id="stars"></div>
+  <div id="top"><div class="mark">Ballyhoo</div><div id="gname"></div><div id="gsub"></div></div>
+  <div id="corner" hidden><div><b>Join in?</b><span id="cornernote">Scan with your camera</span></div><div class="qr" style="width:96px;height:96px"><img id="cqr" alt=""></div></div>
+  <main id="scene"></main>
+  <div id="fx"></div>
+  <canvas id="confetti" width="1920" height="1080"></canvas>
+  <div id="pause" hidden><div>Paused</div></div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), app = window.webkit && webkit.messageHandlers && webkit.messageHandlers.game;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+function h(sel, props, ...kids) {
+  const [tag, ...cls] = sel.split('.'), e = document.createElement(tag || 'div');
+  if (cls.length) e.className = cls.join(' ');
+  for (const k in props || {}) { const v = props[k]; if (v === false || v == null) continue; if (k === 'style' && typeof v === 'object') Object.assign(e.style, v); else e.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids.flat(9)) if (c != null && c !== false) e.append(c);
+  return e;
+}
+const drawn = {};
+/// Rebuilds a part of the screen only when what it shows has changed.
+function draw(el, sig, make) { const k = typeof el === 'string' ? el : el.id; sig = JSON.stringify(sig); if (drawn[k] === sig) return false; drawn[k] = sig; const e = typeof el === 'string' ? $(el) : el; if (e) e.replaceChildren(...[make()].flat(9).filter(Boolean)); return true; }
+const set = (id, t) => { const e = $(id); if (e && e.textContent !== t) e.textContent = t; };
+/// Shrinks text until it fits its box. Whole numbers only, so it always stops.
+function fit(e, max, min) { let lo = min, hi = max; e.style.fontSize = max + 'px'; if (e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1) return; while (hi - lo > 1) { const mid = (lo + hi) >> 1; e.style.fontSize = mid + 'px'; if (e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1) lo = mid; else hi = mid; } e.style.fontSize = lo + 'px'; }
+
+// ---- Size: the table is drawn at 1920 by 1080 and scaled to the screen.
+function size() { const k = Math.min(innerWidth / 1920, innerHeight / 1080), st = $('stage'); st.style.transform = `translate(${(innerWidth - 1920 * k) / 2}px,${(innerHeight - 1080 * k) / 2}px) scale(${k})`; }
+addEventListener('resize', size); size();
+
+// ---- Talking to the game
+let S = null, at = 0, room = { qr: '', address: '' };
+window.BH = {
+  state(s) { S = s; at = performance.now(); render(); },
+  room(qr, address) { room = { qr, address }; render(); }
+};
+if (app) app.postMessage({ t: 'ready' });
+else {
+  const link = new EventSource('/events?key=tv');
+  link.onmessage = e => BH.state(JSON.parse(e.data));
+  fetch('/room').then(r => r.json()).then(r => BH.room(r.qr, r.address)).catch(() => {});
+}
+
+// ---- Shared pieces
+const P = id => S.players.find(p => p.id === id) || { id, name: '?', color: 0, paint: ['#666', '#333', '#fff'] };
+const left = v => v == null ? null : S.paused ? v : v - (performance.now() - at);
+const clock = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+const first = n => [...String(n).replace(/[^\p{L}\p{N}]/gu, '')][0] || '?';
+function av(p, px) { const e = h('div.av', { style: { background: p.paint[0], color: p.paint[2] } }, first(p.name).toUpperCase()); if (px) Object.assign(e.style, { width: px + 'px', height: px + 'px', fontSize: Math.round(px * .52) + 'px' }); return e; }
+/// Where each seat sits around the table, starting at the bottom and going clockwise.
+function ring(n) { const out = []; for (let i = 0; i < n; i++) { const a = Math.PI / 2 + i * 2 * Math.PI / n; out.push({ x: 960 + 790 * Math.cos(a), y: 572 + 388 * Math.sin(a) }); } return out; }
+const SUITS = ['♠\uFE0E', '♥\uFE0E', '♦\uFE0E', '♣\uFE0E'], SUIT_NAMES = ['Spades', 'Hearts', 'Diamonds', 'Clubs'], RANK = [0, 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const suit = n => Math.floor(n % 52 / 13), rank = n => n % 13 + 1;
+function card(n, w) {
+  const s = suit(n), r = rank(n), k = w / 200, face = r > 10;
+  const e = h('div.card.' + (s === 1 || s === 2 ? 'h' : 's'), { style: { width: w + 'px', height: Math.round(w * 1.4) + 'px', borderRadius: Math.round(16 * k) + 'px' } },
+    h('div.c', { style: { fontSize: Math.round(46 * k) + 'px' } }, RANK[r], h('span', { style: { fontSize: Math.round(34 * k) + 'px' } }, SUITS[s])),
+    face ? h('div.m.f', { style: { fontSize: Math.round(120 * k) + 'px' } }, RANK[r]) : h('div.m', { style: { fontSize: Math.round((r === 1 ? 150 : 124) * k) + 'px' } }, SUITS[s]),
+    h('div.c.r', { style: { fontSize: Math.round(46 * k) + 'px' } }, RANK[r], h('span', { style: { fontSize: Math.round(34 * k) + 'px' } }, SUITS[s])));
+  return e;
+}
+const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+function die(f, px, cls) { const e = h('div.die' + (cls ? '.' + cls : ''), { style: { width: px + 'px', height: px + 'px', padding: Math.round(px * .14) + 'px' } }); for (let i = 0; i < 9; i++) { const p = h('i'); if (PIPS[f] && PIPS[f].includes(i)) p.style.visibility = 'visible'; e.append(p); } return e; }
+const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+const num = n => WORDS[n] || String(n);
+/// Throws something across the table, from one spot to another.
+function fly(el, from, to, ms, spin) {
+  if (calm.matches) return;
+  el.style.position = 'absolute'; el.style.left = '0'; el.style.top = '0'; $('fx').append(el);
+  const a = el.animate([{ transform: `translate(${from.x}px,${from.y}px) rotate(${from.r || 0}deg) scale(${from.s || 1})`, opacity: from.o == null ? 1 : from.o }, { transform: `translate(${to.x}px,${to.y}px) rotate(${to.r || 0}deg) scale(${to.s || 1})`, opacity: to.o == null ? 1 : to.o }], { duration: ms, easing: 'cubic-bezier(.2,.75,.25,1)', fill: 'forwards' });
+  a.onfinish = () => el.remove();
+}
+function timer(ms, total) {
+  const t = Math.max(0, Math.min(1, ms / total));
+  return h('div.timer', { style: { background: `conic-gradient(var(--gold) 0 ${t * 100}%, rgba(246,235,217,.14) ${t * 100}% 100%)` } }, h('div', { style: { background: 'rgba(20,10,10,.92)' } }, clock(ms)));
+}
+// Confetti, once, when somebody wins.
+function party(colors) {
+  if (calm.matches) return; const c = $('confetti'), x = c.getContext('2d');
+  let bits = Array.from({ length: 220 }, (_, i) => ({ x: 960 + (Math.random() - .5) * 400, y: 1080, vx: (Math.random() - .5) * 26, vy: -18 - Math.random() * 22, a: Math.random() * 6, w: (Math.random() - .5) * .3, s: 7 + Math.random() * 7, c: colors[i % colors.length] }));
+  (function go() { x.clearRect(0, 0, 1920, 1080); bits = bits.filter(b => b.y < 1120); for (const b of bits) { b.vy += .45; b.vx *= .99; b.x += b.vx; b.y += b.vy; b.a += b.w; x.save(); x.translate(b.x, b.y); x.rotate(b.a); x.scale(1, Math.cos(b.a * 2)); x.fillStyle = b.c; x.fillRect(-b.s, -b.s / 2, b.s * 2, b.s); x.restore(); } if (bits.length) requestAnimationFrame(go); else x.clearRect(0, 0, 1920, 1080); })();
+}
+
+// ---- Which scene, and the frame around it
+let sceneKey = '', scene = null;
+const SCENES = {};
+function backdrop(k) { for (const b of document.querySelectorAll('.bg')) b.classList.toggle('on', b.id === 'bg-' + k); $('stars').classList.toggle('on', k === 'moonrise'); }
+function render() {
+  if (!S) return;
+  const key = S.phase === 'play' ? S.game : S.phase;
+  if (key !== sceneKey) {
+    sceneKey = key; scene = SCENES[key] || SCENES.lobby;
+    for (const k in drawn) delete drawn[k];
+    $('fx').replaceChildren();
+    const m = $('scene'); m.replaceChildren(); scene.build(m);
+  }
+  $('pause').hidden = !S.paused;
+  const inGame = S.phase === 'play' || S.phase === 'teach';
+  set('gname', S.phase === 'lobby' ? '' : S.info.name);
+  set('gsub', S.phase === 'play' && scene.sub ? scene.sub() : '');
+  $('corner').hidden = !(inGame || S.phase === 'over') || !room.qr;
+  if (room.qr && $('cqr').src !== room.qr) $('cqr').src = room.qr;
+  set('cornernote', S.late === 'hand' ? 'You\u2019re in next hand' : S.late === 'word' ? 'You\u2019re in next word' : inGame ? 'You\u2019re in next game' : 'Scan with your camera');
+  scene.update();
+}
+// Clocks and reveals move on their own between updates.
+setInterval(() => { if (S && scene && scene.tick) scene.tick(); }, 250);
+
+// ---- Lobby: the QR code, who's here, and what's up next
+SCENES.lobby = {
+  build(m) {
+    backdrop('brand');
+    m.append(
+      h('div.ab', { style: { left: '120px', top: '170px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '26px', width: '460px' } },
+        h('div.qr', { style: { width: '400px', height: '400px', padding: '22px', borderRadius: '28px', boxShadow: '0 0 0 10px rgba(246,235,217,.12),0 30px 60px rgba(0,0,0,.5)' } }, h('img', { id: 'lqr', alt: 'QR code to join' })),
+        h('div.d', { style: { fontSize: '54px', textAlign: 'center', lineHeight: '1.05' } }, 'Scan to join'),
+        h('div', { id: 'laddr', style: { fontSize: '26px', textAlign: 'center', color: 'rgba(246,235,217,.75)' } })),
+      h('div.ab', { style: { left: '680px', top: '150px', width: '1120px', display: 'flex', flexDirection: 'column', gap: '18px' } },
+        h('div.kick', {}, 'Up next'),
+        h('div.d', { id: 'lgame', style: { fontSize: '120px', lineHeight: '1' } }),
+        h('div', { id: 'lmeta', style: { fontSize: '30px', fontWeight: '700', color: 'rgba(246,235,217,.7)' } }),
+        h('div', { id: 'ltag', style: { fontSize: '38px', fontWeight: '500', lineHeight: '1.25', maxWidth: '1000px' } })),
+      h('div.ab', { id: 'lpoll', style: { left: '680px', top: '150px', width: '1120px' } }),
+      h('div.ab', { style: { left: '680px', top: '600px', width: '1160px', display: 'flex', flexDirection: 'column', gap: '20px' } },
+        h('div.kick', { id: 'lwho' }),
+        h('div', { id: 'lplayers', style: { display: 'flex', flexWrap: 'wrap', gap: '16px' } })));
+    $('top').querySelector('.mark').style.fontSize = '';
+  },
+  update() {
+    if (room.qr && $('lqr').src !== room.qr) $('lqr').src = room.qr;
+    set('laddr', room.address ? 'Same Wi-Fi as this phone \u00b7 ' + room.address : 'Join the same Wi-Fi as the host');
+    const i = S.info, polling = !!S.poll;
+    for (const id of ['lgame', 'lmeta', 'ltag']) $(id).hidden = polling;
+    set('lgame', i.name); set('lmeta', `${i.kind} \u00b7 ${i.min}\u2013${i.max} players`); set('ltag', i.tagline);
+    const seated = S.players.filter(p => !p.out);
+    set('lwho', !S.players.length ? 'Waiting for players' : seated.length === 1 ? '1 player' : seated.length + ' players');
+    draw('lplayers', S.players.map(p => [p.id, p.name, p.color, p.on, p.out, p.wins]), () => S.players.map(p =>
+      h('div.chip.pop', { style: { opacity: p.out ? .45 : p.on ? 1 : .6 } }, av(p), p.name, p.wins ? h('small', {}, '\u2605'.repeat(Math.min(p.wins, 5))) : null)));
+    draw('lpoll', S.poll ? [S.poll.id, S.poll.counts, S.poll.winner] : null, () => S.poll ? pollView(S.poll) : null);
+  },
+  tick() { const t = $('lpleft'); if (t && S.poll && S.poll.left != null) t.textContent = clock(left(S.poll.left)); }
+};
+function pollView(poll) {
+  const most = Math.max(1, ...poll.counts);
+  return [h('div.kick', {}, poll.winner == null ? 'Vote on your phone' : 'The room picked'),
+    h('div', { style: { display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '22px' } }, poll.options.map((o, i) => {
+      const won = poll.winner === i, lost = poll.winner != null && !won;
+      return h('div', { style: { position: 'relative', height: '92px', borderRadius: '20px', overflow: 'hidden', background: 'rgba(246,235,217,.08)', opacity: lost ? .35 : 1, boxShadow: won ? '0 0 0 4px var(--gold)' : 'none' } },
+        h('div', { style: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (poll.counts[i] / most * 100) + '%', background: won ? 'rgba(242,178,27,.35)' : 'rgba(228,65,43,.32)', transition: 'width .5s' } }),
+        h('div', { style: { position: 'relative', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 30px' } },
+          h('div.d', { style: { fontSize: '48px' } }, o.name), h('div', { style: { fontSize: '34px', fontWeight: '800' } }, String(poll.counts[i]))));
+    })),
+    poll.winner == null ? h('div', { id: 'lpleft', style: { marginTop: '18px', fontSize: '28px', fontWeight: '700', color: 'rgba(246,235,217,.7)' } }) : null];
+}
+
+// ---- How to play
+SCENES.teach = {
+  build(m) {
+    backdrop(S.game === 'moonrise' ? 'moonrise' : S.game);
+    m.append(h('div.ab', { style: { left: '120px', top: '170px', width: '1680px', display: 'flex', flexDirection: 'column', gap: '20px' } },
+      h('div.kick', {}, 'How to play'), h('div.big', { id: 'tname' }),
+      h('div', { id: 'tsteps', style: { display: 'flex', flexDirection: 'column', gap: '22px', marginTop: '36px' } })),
+      h('div.ab', { style: { left: '120px', bottom: '70px', fontSize: '24px', color: 'rgba(246,235,217,.6)' } }, 'Know it already? The host can skip this.'));
+  },
+  update() {
+    set('tname', S.info.name);
+    draw('tsteps', [S.info.teach, S.step], () => S.info.teach.map((t, i) => h('div' + (i === S.step ? '.rise' : ''), { style: { display: 'flex', gap: '28px', alignItems: 'baseline', opacity: i > S.step ? 0 : i === S.step ? 1 : .45, transition: 'opacity .5s' } },
+      h('div.d', { style: { fontSize: '44px', color: 'var(--gold)', width: '50px', flex: 'none' } }, String(i + 1)), h('div', { style: { fontSize: i === S.step ? '46px' : '36px', fontWeight: i === S.step ? '700' : '600', lineHeight: '1.25', transition: 'font-size .4s' } }, t))));
+  }
+};
+
+// ---- The end of a game
+SCENES.over = {
+  build(m) {
+    backdrop(S.game);
+    m.append(h('div.ab', { style: { left: '120px', top: '190px', width: '1680px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '18px', textAlign: 'center' } },
+      h('div.kick', { id: 'oteam' }), h('div.big', { id: 'owin', style: { fontSize: '128px', width: '1680px', whiteSpace: 'nowrap', lineHeight: '1.1' } }),
+      h('div', { id: 'orows', style: { display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '40px', width: '1000px' } }),
+      h('div', { id: 'onext', style: { marginTop: '30px', fontSize: '26px', color: 'rgba(246,235,217,.65)' } })));
+    const r = S.result || { winners: [] };
+    party(r.winners.length ? r.winners.map(id => P(id).paint[0]).concat(['#F2B21B', '#F6EBD9']) : ['#F2B21B', '#E4412B', '#F6EBD9']);
+  },
+  update() {
+    const r = S.result || { winners: [] }, names = r.winners.map(id => P(id).name);
+    set('oteam', r.team ? (r.team === 'village' ? 'The village wins' : 'The wolves win') : 'Winner');
+    set('owin', r.team ? names.join(', ') : !names.length ? 'Nobody' : names.length > 1 ? names.slice(0, -1).join(', ') + ' & ' + names.slice(-1) : names[0]);
+    fit($('owin'), 128, 60);
+    const host = S.players.find(p => p.host);
+    set('onext', 'Play again or pick another game on ' + (host ? host.name + '\u2019s' : 'the host\u2019s') + ' phone.');
+    const rows = S.players.filter(p => S.seats.includes(p.id) || p.wins).map(p => ({ p, score: r.scores ? r.scores[p.id] : null, won: r.winners.includes(p.id) }));
+    if (r.scores) rows.sort((a, b) => (b.score || 0) - (a.score || 0));
+    else rows.sort((a, b) => b.won - a.won || b.p.wins - a.p.wins);
+    draw('orows', [rows.map(x => [x.p.id, x.score, x.won, x.p.wins])], () => [
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: '800', letterSpacing: '.1em', textTransform: 'uppercase', color: 'rgba(246,235,217,.55)', padding: '0 24px' } }, h('span', {}, r.scores ? 'Score' : 'Player'), h('span', {}, 'Wins tonight')),
+      rows.slice(0, 12).map((x, i) => h('div.rise', { style: { animationDelay: i * 80 + 'ms', display: 'flex', alignItems: 'center', gap: '18px', padding: '10px 24px', borderRadius: '18px', background: x.won ? 'rgba(242,178,27,.18)' : 'rgba(246,235,217,.06)', fontSize: '30px', fontWeight: '700' } },
+        av(x.p, 52), h('span', { style: { flex: 1, textAlign: 'left' } }, x.p.name), x.score != null ? h('span', { style: { width: '120px', textAlign: 'right' } }, String(x.score)) : null,
+        h('span', { style: { width: '160px', textAlign: 'right', color: 'var(--gold)' } }, x.p.wins ? '\u2605 ' + x.p.wins : '\u2013')))]);
+  }
+};
+
+// ---- Crazy Eights
+const pileAt = { x: 860, y: 420 }, stockAt = { x: 1130, y: 420 };
+SCENES.eights = {
+  last: 0,
+  sub() { const g = S.g; return g.total > 1 ? `Hand ${g.hand} of ${g.total}` : ''; },
+  build(m) {
+    backdrop('eights'); this.last = 0;
+    m.append(h('div.ring'), h('div.ab', { id: 'ehint', style: { left: '50%', top: '296px', transform: 'translateX(-50%)' } }),
+      h('div.ab', { id: 'esuit', style: { left: '640px', top: '470px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' } }),
+      h('div.ab', { id: 'epile', style: { left: pileAt.x + 'px', top: pileAt.y + 'px', width: '200px', height: '280px' } }),
+      h('div.ab', { id: 'estock', style: { left: stockAt.x + 'px', top: stockAt.y + 'px', width: '200px', height: '280px' } }),
+      h('div.ab', { id: 'estockn', style: { left: stockAt.x + 'px', top: (stockAt.y + 300) + 'px', width: '200px', textAlign: 'center', fontSize: '24px', fontWeight: '700', color: 'rgba(246,235,217,.75)' } }),
+      h('div', { id: 'eseats' }), h('div.ab', { id: 'eover', style: { inset: 0 } }));
+  },
+  seats() { const g = S.g, pos = ring(g.seats.length); return g.seats.map((id, i) => ({ id, ...pos[i] })); },
+  update() {
+    const g = S.g, seats = this.seats();
+    draw('eseats', [seats.map(s => [s.id, P(s.id).name, P(s.id).on, g.counts[s.id]]), g.turn, g.stage, g.scores, g.total], () => seats.map(s => {
+      const p = P(s.id), n = g.counts[s.id], mine = g.turn === s.id && g.stage === 'play';
+      const fanN = Math.min(n, 5), fan = h('div.fan'); for (let i = 0; i < fanN; i++) fan.append(h('span', { style: { transform: `rotate(${(i - (fanN - 1) / 2) * 11}deg)` } }));
+      return h('div.seat' + (mine ? '.turn' : '') + (p.on ? '' : '.off'), { style: { left: (s.x - 120) + 'px', top: (s.y - 44 - 54) + 'px' } },
+        mine ? h('div.tag', { style: { top: '-36px' } }, p.name + '\u2019s turn') : n === 1 && g.stage === 'play' ? h('div.tag.red', { style: { top: '-36px' } }, 'Last card!') : null,
+        fan, av(p), h('div.nm', {}, p.name), h('div.ct', {}, (n === 1 ? '1 card' : n + ' cards') + (g.total > 1 ? ' \u00b7 ' + g.scores[s.id] + ' pts' : '')), p.on ? null : h('div.away', {}, 'Phone away'));
+    }));
+    draw('epile', g.pile, () => g.pile.slice(-5).map((n, i, a) => { const c = card(n, 200); const r = ((n * 37 + i * 13) % 24) - 12; c.style.transform = i === a.length - 1 ? 'rotate(-2deg)' : `rotate(${r}deg)`; return c; }));
+    draw('estock', [Math.min(3, g.stock)], () => Array.from({ length: Math.min(3, Math.max(1, g.stock)) }, (_, i) => h('div.back', { style: { left: i * 5 + 'px', top: -i * 6 + 'px', width: '200px', height: '280px', transform: `rotate(${2 - i}deg)`, opacity: g.stock ? 1 : .25 } })));
+    set('estockn', g.stock ? 'Draw \u00b7 ' + g.stock + ' left' : 'Deck empty');
+    const changedSuit = suit(g.top) !== g.suit;
+    draw('esuit', [g.suit, changedSuit], () => [h('div' + (changedSuit ? '.pop' : ''), { style: { width: '132px', height: '132px', borderRadius: '50%', background: 'var(--cream)', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '400 88px/1 Display,serif', color: g.suit === 1 || g.suit === 2 ? 'var(--hred)' : 'var(--hblk)', boxShadow: changedSuit ? '0 0 0 8px var(--gold),0 0 40px rgba(242,178,27,.6)' : '0 0 0 6px rgba(246,235,217,.16),0 14px 30px rgba(0,0,0,.35)' } }, SUITS[g.suit]),
+      h('div', { style: { fontSize: '26px', fontWeight: '800', letterSpacing: '.04em', textTransform: 'uppercase' } }, SUIT_NAMES[g.suit])]);
+    const hint = g.stage === 'deal' ? h('div.pill', {}, h('em', {}, 'Dealing\u2026')) : g.stage === 'over' ? null
+      : changedSuit ? h('div.pill', {}, h('em', {}, `An eight! Play ${SUIT_NAMES[g.suit].toLowerCase()}`), h('span', { style: { opacity: .4 } }, '\u00b7'), 'or another eight')
+      : h('div.pill', {}, h('em', {}, `Match the ${RANK[rank(g.top)]} or any ${SUIT_NAMES[g.suit].toLowerCase().slice(0, -1)}`), h('span', { style: { opacity: .4 } }, '\u00b7'), 'Eights are wild');
+    draw('ehint', [g.stage, g.top, g.suit], () => hint);
+    draw('eover', g.stage === 'over' ? [g.out.winner, g.hand] : null, () => g.stage === 'over' ? this.outView() : null);
+    if (g.move && g.move.n !== this.last) { const first = !this.last; this.last = g.move.n; if (!first) this.animate(g.move, seats); }
+  },
+  outView() {
+    const g = S.g, o = g.out, w = P(o.winner);
+    return h('div.ab', { style: { inset: 0, background: 'rgba(4,22,15,.78)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '26px' } },
+      h('div.kick', {}, g.total > 1 ? `Hand ${g.hand} of ${g.total}` : 'Out!'), h('div.big.pop', {}, w.name + ' goes out'),
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '20px', width: '1300px' } }, g.seats.filter(id => id !== o.winner).map((id, i) =>
+        h('div.rise', { style: { animationDelay: (300 + i * 140) + 'ms', display: 'flex', alignItems: 'center', gap: '20px', padding: '10px 22px', borderRadius: '18px', background: 'rgba(246,235,217,.07)' } },
+          av(P(id), 52), h('div', { style: { width: '190px', fontSize: '28px', fontWeight: '700', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, P(id).name),
+          h('div', { style: { flex: 1, display: 'flex', gap: '6px', flexWrap: 'wrap' } }, o.hands[id].slice(0, 14).map(n => { const c = card(n, 44); c.style.position = 'relative'; c.style.boxShadow = '0 3px 8px rgba(0,0,0,.3)'; return c; })),
+          h('div', { style: { fontSize: '30px', fontWeight: '800', color: 'var(--gold)' } }, '+' + o.left[id])))),
+      g.total > 1 ? h('div', { style: { fontSize: '30px', fontWeight: '700' } }, `${w.name} scores ${o.gained}`) : null);
+  },
+  animate(mv, seats) {
+    const at = id => { const s = seats.find(x => x.id === id); return s ? { x: s.x - 70, y: s.y - 100 } : { x: 960, y: 980 }; };
+    if (mv.kind === 'play') { const c = card(mv.card, 200), f = at(mv.by); fly(c, { x: f.x, y: f.y, r: -30, s: .5 }, { x: pileAt.x, y: pileAt.y, r: -2, s: 1 }, 520); }
+    if (mv.kind === 'draw') { const t = at(mv.by); fly(h('div.back', { style: { width: '200px', height: '280px' } }), { x: stockAt.x, y: stockAt.y }, { x: t.x, y: t.y, r: 25, s: .35, o: .2 }, 520); }
+    if (mv.kind === 'deal') seats.forEach((s, i) => setTimeout(() => fly(h('div.back', { style: { width: '200px', height: '280px' } }), { x: stockAt.x, y: stockAt.y }, { x: s.x - 70, y: s.y - 100, r: 40, s: .35, o: .3 }, 480), i * 110));
+  }
+};
+
+// ---- Liar's Dice
+SCENES.liars = {
+  last: 0, revealAt: 0,
+  sub() { return 'Round ' + S.g.round + (S.g.wild ? ' \u00b7 Ones are wild' : ''); },
+  build(m) {
+    backdrop('liars'); this.last = 0; this.revealAt = 0;
+    m.append(h('div.ring', { style: { borderColor: 'rgba(246,235,217,.18)' } }),
+      h('div.ab', { id: 'lbid', style: { left: '460px', top: '330px', width: '1000px', height: '440px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '18px', textAlign: 'center' } }),
+      h('div', { id: 'lseats' }));
+  },
+  seats() { const g = S.g, pos = ring(g.seats.length); return g.seats.map((id, i) => ({ id, ...pos[i] })); },
+  update() {
+    const g = S.g, seats = this.seats();
+    if (g.move && g.move.n !== this.last) { this.last = g.move.n; if (g.move.kind === 'liar') this.revealAt = performance.now() - (g.time != null ? 0 : 0); }
+    if (g.stage !== 'reveal') this.revealAt = 0;
+    else if (!this.revealAt) this.revealAt = performance.now() - 60000; // Opened mid-reveal: show it all.
+    this.paint(seats);
+  },
+  tick() { if (S && S.g && S.g.stage === 'reveal') this.paint(this.seats()); },
+  paint(seats) {
+    const g = S.g, r = g.result, t = g.stage === 'reveal' ? performance.now() - this.revealAt : 0;
+    const lifted = g.stage === 'reveal' && t >= g.liftFor, shown = g.stage === 'reveal' ? Math.max(0, Math.min(seats.length, Math.floor((t - g.liftFor) / g.seatFor) + 1)) : 0;
+    const counted = g.stage === 'reveal' ? seats.slice(0, lifted ? shown : 0).reduce((a, s) => a + (r.by[s.id] || 0), 0) : 0, done = lifted && shown >= seats.length && t > g.liftFor + g.seatFor * seats.length + 300;
+    draw('lseats', [seats.map(s => [s.id, P(s.id).on, g.left[s.id]]), g.turn, g.stage, g.rolled.length, lifted, shown, done], () => seats.map((s, i) => {
+      const p = P(s.id), n = g.left[s.id], out = !n && !(g.stage === 'reveal' && r.dice[s.id]), mine = g.turn === s.id && g.stage === 'bid';
+      let mid;
+      if (g.stage === 'reveal' && lifted && r.dice[s.id]) mid = h('div', { style: { display: 'flex', gap: '6px', height: '96px', alignItems: 'center' } }, r.dice[s.id].map(d => die(d, 40, i < shown ? (d === r.f || (r.wild && d === 1 && r.f !== 1) ? 'hit' : 'dim') : '')));
+      else mid = h('div.cup' + (g.stage === 'roll' && !g.rolled.includes(s.id) && n ? '.shake' : ''), { style: { opacity: out ? .25 : 1 } });
+      const pips = h('div.pips'); for (let k = 0; k < (S.g.seats.length ? Math.max(n, 0) : 0); k++) pips.append(h('b'));
+      const lost = done && r.loser === s.id;
+      return h('div.seat' + (mine ? '.turn' : '') + (p.on ? '' : '.off') + (out ? '.gone' : ''), { style: { left: (s.x - 120) + 'px', top: (s.y - 44 - 104) + 'px' } },
+        mid, lost ? (() => { const a = av(p); a.style.boxShadow = '0 0 0 6px #E4412B,0 0 40px rgba(228,65,43,.7)'; return a; })() : av(p), h('div.nm', {}, p.name), out ? h('div.ct', {}, 'Out') : pips, p.on ? null : h('div.away', {}, 'Phone away'));
+    }));
+    let center;
+    if (g.stage === 'roll') center = [h('div.kick', {}, 'Round ' + g.round), h('div.big', {}, 'Shake your cups'), h('div.mid', {}, `${g.rolled.length} of ${g.seats.filter(id => g.left[id]).length} rolled \u00b7 ${g.total} dice on the table`)];
+    else if (g.stage === 'bid' && !g.bid) center = [h('div.kick', {}, g.total + ' dice on the table'), h('div.big', { style: { fontSize: '96px' } }, P(g.turn).name + ' opens'), h('div.mid', {}, 'How many of one face are under all the cups?')];
+    else if (g.stage === 'bid') center = [h('div.kick', {}, P(g.bid.by).name + ' bids'), h('div.pop', { style: { display: 'flex', alignItems: 'center', gap: '30px' } }, h('div.d', { style: { fontSize: '200px', lineHeight: '1' } }, String(g.bid.q)), h('div.d', { style: { fontSize: '100px', opacity: .6 } }, '\u00d7'), die(g.bid.f, 160)),
+      h('div.mid', {}, `${g.total} dice on the table` + (g.bids.length > 1 ? ' \u00b7 before that: ' + g.bids.slice(-4, -1).reverse().map(b => b.q + '\u00d7' + b.f).join(', ') : ''))];
+    else if (g.stage === 'reveal') center = !lifted ? [h('div.kick', {}, P(r.caller).name + ' says'), h('div.big.pop', { style: { fontSize: '200px', color: 'var(--gold)' } }, 'Liar!'), h('div.mid', {}, `${P(r.bidder).name} bid ${r.q} \u00d7 ${r.f}${r.wild && r.f !== 1 ? ', ones count too' : ''}`)]
+      : [h('div.kick', {}, `${P(r.bidder).name} bid ${num(r.q)}`), h('div', { style: { display: 'flex', alignItems: 'center', gap: '30px' } }, h('div.d', { style: { fontSize: '200px', lineHeight: '1', color: done ? (r.found >= r.q ? '#9BE3A6' : '#FFB4A6') : 'var(--cream)' } }, String(counted)), h('div.d', { style: { fontSize: '100px', opacity: .6 } }, '\u00d7'), die(r.f, 160)),
+        h('div.mid', {}, done ? (r.found >= r.q ? `It was true. ${P(r.loser).name} loses a die.` : `It was a lie. ${P(r.loser).name} loses a die.`) : 'Counting\u2026')];
+    else center = [];
+    draw('lbid', [g.stage, g.bid, g.rolled.length, g.round, lifted, counted, done, g.turn], () => center);
+  }
+};
+
+// ---- Moonrise
+const HOUSE_H = [130, 150, 120, 160, 140, 125, 155, 135, 145, 120, 150, 140];
+const ROLE = { wolf: 'Wolf', seer: 'Seer', healer: 'Healer', villager: 'Villager' };
+SCENES.moonrise = {
+  sub() { return S.g.night ? 'Night ' + S.g.night : ''; },
+  build(m) {
+    m.append(h('div.ab', { id: 'mmoon' }), h('div.ab', { id: 'mtext', style: { left: '120px', top: '200px', width: '1240px', display: 'flex', flexDirection: 'column', gap: '20px' } }),
+      h('div.ab', { id: 'mside', style: { right: '120px', top: '200px', width: '560px' } }), h('div', { id: 'mvillage' }));
+  },
+  update() {
+    const g = S.g, sky = g.stage === 'dawn' ? 'dawn' : g.stage === 'day' || g.stage === 'vote' || g.stage === 'verdict' ? 'day' : 'moonrise';
+    if (g.stage === 'end' || g.stage === 'done') backdrop(g.team === 'village' ? 'day' : 'moonrise'); else backdrop(sky);
+    const night = sky === 'moonrise';
+    draw('mmoon', [sky], () => h('div', { style: night ? { position: 'absolute', left: '1430px', top: '96px', width: '270px', height: '270px', borderRadius: '50%', background: 'radial-gradient(circle at 38% 36%,#FFF9E8 0%,#F4E4BC 58%,#DCC690 100%)', boxShadow: '0 0 90px 30px rgba(244,228,188,.22),0 0 260px 90px rgba(244,228,188,.1)' }
+      : { position: 'absolute', left: '1450px', top: sky === 'dawn' ? '520px' : '110px', width: '230px', height: '230px', borderRadius: '50%', background: 'radial-gradient(circle,#FFF6D8 0%,#FFD66B 60%,#F7A93B 100%)', boxShadow: '0 0 120px 50px rgba(255,214,107,.45)', transition: 'top 2s' } }));
+    const light = night || sky === 'dawn' || ((g.stage === 'end' || g.stage === 'done') && g.team !== 'village');
+    const fade = light ? 'rgba(246,235,217,' : 'rgba(21,16,13,', ink = light ? 'var(--cream)' : '#15100D';
+    $('mtext').style.color = ink; $('mside').style.color = ink;
+    const alive = g.alive.length, t = this.text(g, fade);
+    draw('mtext', t.sig, () => t.els);
+    this.village(g, night);
+  },
+  tick() { const e = $('mleft'); if (e && S.g) e.textContent = clock(left(S.g.left)); if (S.g && S.g.stage === 'verdict') this.update(); },
+  text(g, fade) {
+    const dots = (n, of) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '20px', marginTop: '18px' } }, h('div.dots', {}, Array.from({ length: of }, (_, i) => h('span' + (i < n ? '.on' : '')))), h('div', { style: { fontSize: '28px', fontWeight: '700' } }, `${n} of ${of}`));
+    const alive = g.alive.length;
+    if (g.stage === 'roles') return { sig: ['roles', g.ready], els: [h('div.kick', {}, 'Moonrise'), h('div.big', {}, 'Who are you?'), h('div.mid', {}, 'Look at your phone and hold it close. Then tap Got it.'), dots(g.ready, g.seats.length)] };
+    if (g.stage === 'night') return { sig: ['night', g.night, g.picked], els: [h('div.kick', {}, 'Night ' + g.night), h('div.big', {}, 'Night falls on Brambleby'), h('div.mid', {}, 'Everyone, look at your phone.'), dots(g.picked, alive)] };
+    if (g.stage === 'dawn') { const d = g.dawn, f = d.taken ? g.fallen.find(x => x.id === d.taken) : null; return { sig: ['dawn', g.night], els: [h('div.kick', { style: { color: '#FFE3A8' } }, 'Morning'), h('div.big.rise', {}, d.saved ? 'Everyone woke up' : P(d.taken).name + ' was taken'), h('div.mid.rise', { style: { animationDelay: '.6s', color: 'inherit' } }, d.saved ? 'The wolves came, but the healer got there first.' : f && f.role ? `${P(d.taken).name} was ${f.role === 'villager' ? 'a' : 'the'} ${ROLE[f.role].toLowerCase()}.` : 'Their role stays secret.')] }; }
+    if (g.stage === 'day') return { sig: ['day', g.night, g.ready], els: [h('div.kick', { style: { color: 'inherit', opacity: .7 } }, 'Day ' + g.night), h('div.big', {}, 'Talk it over'), h('div.mid', { style: { color: fade + '.8)' } }, 'Who do you trust? Tap Ready to vote when you\u2019ve heard enough.'), h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '28px', marginTop: '16px' } }, h('div.d', { id: 'mleft', style: { fontSize: '96px' } }), h('div', { style: { fontSize: '28px', fontWeight: '700' } }, `${g.ready} of ${alive} ready to vote`))] };
+    if (g.stage === 'vote') return { sig: ['vote', g.voted], els: [h('div.kick', { style: { color: 'inherit', opacity: .7 } }, 'The vote'), h('div.big', {}, 'Who leaves the village?'), h('div.mid', { style: { color: fade + '.8)' } }, 'Vote on your phone. You can pick no one.'), dots(g.voted, alive)] };
+    if (g.stage === 'verdict') {
+      const v = g.verdict, el = Math.max(0, (S.g.showEach * v.order.length + 6500) - left(g.left)), shown = Math.min(v.order.length, Math.floor(el / g.showEach)), done = shown >= v.order.length;
+      const f = v.out ? g.fallen.find(x => x.id === v.out) : null;
+      return { sig: ['verdict', shown, done], els: [h('div.kick', { style: { color: 'inherit', opacity: .7 } }, 'The village has spoken'), done ? h('div.big.rise', {}, v.out ? P(v.out).name + ' must leave' : v.tie ? 'A tie. Nobody leaves.' : 'Nobody leaves today') : h('div.big', {}, 'Counting votes\u2026'),
+        done && v.out ? h('div.mid.rise', { style: { color: 'inherit' } }, f && f.role ? `${P(v.out).name} was ${f.role === 'villager' ? 'a' : 'the'} ${ROLE[f.role].toLowerCase()}.` : 'Their role stays secret.') : null,
+        shown ? h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 40px', marginTop: '18px', width: '1100px' } }, v.order.slice(0, shown).map(id => { const to = v.votes[id];
+          return h('div.rise', { style: { display: 'flex', alignItems: 'center', gap: '12px', fontSize: '26px', fontWeight: '700' } }, av(P(id), 40), h('span', { style: { maxWidth: '170px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, P(id).name), h('span', { style: { opacity: .5 } }, '\u2192'), to === 'none' ? h('span', { style: { opacity: .7 } }, 'No one') : [av(P(to), 40), h('span', {}, P(to).name)]); })) : null] };
+    }
+    if (g.stage === 'end' || g.stage === 'done') return { sig: ['end', g.team], els: [h('div.kick', {}, 'Game over'), h('div.big.pop', {}, g.team === 'village' ? 'The village wins' : 'The wolves win'), h('div.mid', { style: { color: 'inherit' } }, g.team === 'village' ? 'The last wolf is gone from Brambleby.' : 'The wolves have taken Brambleby.')] };
+    return { sig: [g.stage], els: [] };
+  },
+  sideSig(g) { if (g.stage !== 'verdict') return null; const v = g.verdict, el = Math.max(0, (g.showEach * v.order.length + 6500) - left(g.left)); return [Math.min(v.order.length, Math.floor(el / g.showEach))]; },
+  side(g) {
+    if (g.stage !== 'verdict') return null;
+    const v = g.verdict, el = Math.max(0, (g.showEach * v.order.length + 6500) - left(g.left)), shown = Math.min(v.order.length, Math.floor(el / g.showEach));
+    return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px', background: 'rgba(255,255,255,.55)', borderRadius: '22px', padding: '22px 26px' } }, v.order.slice(0, shown).map(id => {
+      const to = v.votes[id];
+      return h('div.rise', { style: { display: 'flex', alignItems: 'center', gap: '14px', fontSize: '26px', fontWeight: '700' } }, av(P(id), 40), h('span', { style: { width: '170px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, P(id).name), h('span', { style: { opacity: .5 } }, '\u2192'), to === 'none' ? h('span', { style: { opacity: .7 } }, 'No one') : [av(P(to), 40), h('span', {}, P(to).name)]);
+    }));
+  },
+  village(g, night) {
+    const n = g.seats.length, step = Math.min(160, 1680 / n), x0 = 960 - step * n / 2 + (step - 104) / 2, ended = g.stage === 'end' || g.stage === 'done';
+    draw('mvillage', [g.seats, g.alive, g.fallen, night, ended, g.roles && ended], () => {
+      let svg = `<svg style="position:absolute;left:0;top:660px" width="1920" height="420" viewBox="0 0 1920 420" aria-hidden="true"><defs><radialGradient id="glow"><stop offset="0" stop-color="#FFC861" stop-opacity=".55"/><stop offset="1" stop-color="#FFC861" stop-opacity="0"/></radialGradient></defs>`;
+      const hill = night ? '#0B1431' : '#55705A', house = night ? '#060B1D' : '#3B2A22', ground = night ? '#060B1D' : '#3E5741';
+      svg += `<path d="M0 250C320 190 640 250 960 222S1600 180 1920 240V420H0Z" fill="${hill}"/>`;
+      const labels = [];
+      g.seats.forEach((id, i) => {
+        const x = Math.round(x0 + i * step), hh = HOUSE_H[i % HOUSE_H.length], top = 330 - hh, cx = x + 52, wy = top + 34, lit = g.alive.includes(id);
+        svg += `<rect x="${x}" y="${top}" width="104" height="${hh}" fill="${house}"/><path d="M${x - 12} ${top}L${cx} ${top - 58}L${x + 116} ${top}Z" fill="${house}"/>`;
+        if (lit && night) svg += `<circle cx="${cx}" cy="${wy + 18}" r="46" fill="url(#glow)"/>`;
+        svg += `<rect x="${cx - 16}" y="${wy}" width="32" height="38" rx="3" fill="${lit ? (night ? '#FFD36B' : '#F6EBD9') : (night ? '#121A36' : '#231812')}"/>`;
+        if (lit) svg += `<path d="M${cx} ${wy}V${wy + 38}M${cx - 16} ${wy + 19}H${cx + 16}" stroke="${house}" stroke-width="3"/>`;
+        const f = g.fallen.find(x => x.id === id), role = ended && g.roles ? g.roles[id] : f && f.role;
+        labels.push(h('div.ab', { style: { left: (cx - 80) + 'px', top: '1000px', width: '160px', textAlign: 'center', lineHeight: '1.15', color: 'var(--cream)' } },
+          h('div', { style: { fontSize: '24px', fontWeight: '700', opacity: lit ? 1 : .5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, P(id).name),
+          f || role ? h('div', { style: { fontSize: '16px', fontWeight: '700', color: role === 'wolf' ? '#FFB4A6' : 'rgba(246,235,217,.6)' } }, [role ? ROLE[role] : '', f ? (f.how === 'taken' ? 'taken' : 'sent away') : ''].filter(Boolean).join(' \u00b7 ')) : null));
+      });
+      svg += `<rect x="0" y="330" width="1920" height="90" fill="${ground}"/></svg>`;
+      const wrap = h('div'); wrap.innerHTML = svg; return [wrap.firstChild, ...labels];
+    });
+  }
+};
+
+// ---- Fictionary
+SCENES.fictionary = {
+  sub() { return `Word ${S.g.round} of ${S.g.rounds}`; },
+  build(m) {
+    backdrop('fictionary');
+    m.append(h('div.ab', { id: 'fword', style: { left: 0, right: 0, top: '128px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' } }),
+      h('div.ab', { id: 'ftime', style: { right: '86px', top: '170px' } }), h('div.ab', { id: 'fbody', style: { left: '114px', top: '396px', width: '1692px', height: '560px' } }), h('div.ab', { id: 'ffoot', style: { left: 0, right: 0, bottom: '44px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '14px' } }));
+  },
+  update() {
+    const g = S.g, writing = g.stage === 'write', big = writing || g.stage === 'scores';
+    draw('fword', [g.word.w, g.stage], () => [h('div.d', { id: 'fw', style: { fontSize: big ? '170px' : '124px', lineHeight: '1.08', width: '1500px', textAlign: 'center', whiteSpace: 'nowrap' } }, g.word.w.charAt(0).toUpperCase() + g.word.w.slice(1)),
+      h('div', { style: { display: 'flex', gap: '22px', alignItems: 'baseline' } }, h('span', { style: { font: 'italic 500 36px/1 Display,serif', color: 'var(--gold)' } }, g.word.p),
+        h('span', { style: { fontSize: '32px', fontWeight: '600', color: 'rgba(246,235,217,.85)' } }, writing ? 'Write a fake definition on your phone' : g.stage === 'vote' ? 'Which one is real?' : g.stage === 'reveal' ? 'Who fooled who?' : 'Scores'))]);
+    if (big) fit($('fw'), 170, 80); else fit($('fw'), 124, 70);
+    const ppl = g.seats.map(P), done = writing ? g.wrote : g.stage === 'vote' ? g.voted : null;
+    draw('ffoot', done ? [g.stage, done] : null, () => done ? [h('div', { style: { fontSize: '28px', fontWeight: '700', marginRight: '14px' } }, `${done.length} of ${ppl.length} ${writing ? 'written' : 'voted'}`),
+      ppl.map(p => { const a = av(p, 46); if (!done.includes(p.id)) Object.assign(a.style, { background: 'none', boxShadow: 'inset 0 0 0 3px rgba(246,235,217,.35)', color: 'rgba(246,235,217,.6)' }); return a; })] : null);
+    if (g.stage === 'write') draw('fbody', ['write'], () => h('div', { style: { textAlign: 'center', marginTop: '120px', fontSize: '34px', color: 'rgba(246,235,217,.7)' } }, 'Make it sound like it came from an old dictionary.'));
+    if (g.stage === 'vote') this.grid(g);
+    if (g.stage === 'reveal') this.reveal(g);
+    if (g.stage === 'scores') this.scores(g);
+    this.tick();
+  },
+  tick() { const g = S && S.g; if (!g) return; draw('ftime', g.stage === 'write' || g.stage === 'vote' ? [Math.ceil(left(g.left) / 1000)] : null, () => g.stage === 'write' || g.stage === 'vote' ? timer(left(g.left), g.stage === 'write' ? 90000 : 60000) : null); if (g.stage === 'reveal') this.reveal(g); },
+  grid(g) {
+    const n = g.cards.length, cols = n <= 4 ? 2 : n <= 9 ? 3 : 4, rows = Math.ceil(n / cols), gap = 26, ch = Math.floor((560 - gap * (rows - 1)) / rows);
+    if (draw('fbody', ['vote', g.cards], () => h('div', { style: { display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gap: gap + 'px 34px' } }, g.cards.map((t, i) =>
+      h('div.idx', { style: { height: ch + 'px', padding: `${Math.round(ch * .13)}px 30px ${Math.round(ch * .1)}px ${Math.round(ch * .2) + 52}px` } },
+        h('div.n', { style: { left: '24px', top: Math.round(ch * .11) + 'px', width: Math.round(ch * .2) + 'px', height: Math.round(ch * .2) + 'px', fontSize: Math.round(ch * .11) + 'px' } }, String(i + 1)),
+        h('div.t', { style: { height: '100%', lineHeight: '1.3' } }, t)))))) {
+      for (const e of document.querySelectorAll('#fbody .t')) fit(e, rows > 2 ? 28 : 32, 16);
+    }
+  },
+  reveal(g) {
+    const el = g.gone + (performance.now() - at), i = Math.min(g.show.length - 1, Math.floor(el / g.showEach)), x = g.show[i];
+    draw('fbody', ['reveal', i], () => {
+      const real = !x.by;
+      return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '24px' } },
+        h('div.kick.rise', { style: { color: real ? '#9BE3A6' : 'var(--gold)' } }, real ? 'The real definition' : `Number ${x.i + 1} was written by ${P(x.by).name}`),
+        h('div.idx.pop', { style: { width: '1300px', padding: '40px 60px', fontSize: '46px', lineHeight: '1.3', textAlign: 'center', boxShadow: real ? '0 0 0 6px #9BE3A6,0 30px 60px rgba(0,0,0,.4)' : '0 30px 60px rgba(0,0,0,.4)' } }, x.text),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '14px', fontSize: '28px', fontWeight: '700' } }, x.votes.length ? [h('span', {}, real ? 'Found it:' : 'Fooled:'), x.votes.map(id => h('div.chip.pop', {}, av(P(id)), P(id).name, h('small', {}, real ? '+2' : '')))] : h('span', { style: { opacity: .7 } }, real ? 'Nobody found it.' : '')),
+        !real ? h('div', { style: { fontSize: '28px', fontWeight: '800', color: 'var(--gold)' } }, x.votes.length ? `${P(x.by).name} +${x.votes.length}` : '') : null);
+    });
+  },
+  scores(g) {
+    const rows = g.seats.map(id => ({ p: P(id), s: g.scores[id] || 0, d: (g.gained || {})[id] || 0 })).sort((a, b) => b.s - a.s);
+    draw('fbody', ['scores', rows.map(r => [r.p.id, r.s])], () => h('div', { style: { display: 'grid', gridTemplateColumns: rows.length > 6 ? 'repeat(2, minmax(0,1fr))' : '1fr', gap: '12px 40px', width: rows.length > 6 ? '1692px' : '900px', margin: '0 auto' } }, rows.map((r, i) =>
+      h('div.rise', { style: { animationDelay: i * 70 + 'ms', display: 'flex', alignItems: 'center', gap: '18px', padding: '10px 22px', borderRadius: '18px', background: i === 0 ? 'rgba(242,178,27,.18)' : 'rgba(246,235,217,.06)', fontSize: '30px', fontWeight: '700' } },
+        av(r.p, 52), h('span', { style: { flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.p.name), r.d ? h('span', { style: { color: 'var(--gold)', fontSize: '26px' } }, '+' + r.d) : null, h('span', { style: { width: '80px', textAlign: 'right' } }, String(r.s))))));
+  }
+};
+</script>
+</body>
+</html>

@@ -24,6 +24,8 @@ for (const game of Object.keys(SIZES)) for (let r = 0; r < runs; r++) {
   B.handle('host', { t: 'hostKey', key: keys[0] }, now);
   keys.forEach((k, i) => { const a = B.handle(k, { t: 'join', name: 'P' + i }, now); if (!a.ok) throw new Error(a.why); B.connected(k, true, now); });
   const opts = { eights: { hands: pick([1, 3]) }, liars: { dice: pick([3, 5]), wild: pick([true, false]) }, moonrise: { talk: 120, reveal: pick([true, false]) }, fictionary: { rounds: 3, write: 60 } }[game];
+  // The room votes first, then the host picks this game anyway.
+  if (n >= 3 && Math.random() < .5) { B.handle('host', { t: 'poll' }, now); keys.forEach(k => B.handle(k, { t: 'ballot', i: 0 }, now)); now += 5000; B.tick(now); if (B.view('host', now).poll?.winner == null) throw new Error('poll never decided'); now += 5000; B.tick(now); }
   B.handle('host', { t: 'setup', game, options: opts }, now);
   const st = B.handle('host', { t: 'start' }, now); if (!st.ok) throw new Error(game + ': ' + st.why);
   const gone = new Set(); let steps = 0, saved = 0;
@@ -36,6 +38,8 @@ for (const game of Object.keys(SIZES)) for (let r = 0; r < runs; r++) {
       if (++steps > 40000) throw new Error('never ended, stuck in ' + JSON.stringify(host.g).slice(0, 400));
       // Now and then a phone drops out, or comes back. And the app restarts from its save once.
       if (Math.random() < .003) { const k = pick(keys); const on = gone.has(k); on ? gone.delete(k) : gone.add(k); B.connected(k, on, now); }
+      // Someone arrives late, and plays once their game lets them in.
+      if (steps === 500 && keys.length < 12) { const k = 'key-late-' + String(keys.length).padStart(8, '0'); keys.push(k); B.handle(k, { t: 'join', name: 'Late' }, now); B.connected(k, true, now); }
       if (!saved && steps === 300) { saved = 1; const text = B.save(); B.restore(text, now); B.handle('host', { t: 'pause' }, now); keys.forEach(k => { if (!gone.has(k)) B.connected(k, true, now); }); }
       if (host.phase !== 'play') continue;
       if (game === 'moonrise' && host.g.stage === 'day' && Math.random() < .02) B.handle('host', { t: 'skip' }, now);

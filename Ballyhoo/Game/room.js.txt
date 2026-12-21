@@ -16,7 +16,7 @@
   var PAINT = [
     ['#E4412B', '#7A1A0E', '#FFFFFF'], ['#2F6FE4', '#12306E', '#FFFFFF'], ['#F2B21B', '#7A5200', '#2A1A00'],
     ['#1E9E57', '#0A4A27', '#FFFFFF'], ['#8250E0', '#3A1D78', '#FFFFFF'], ['#E2468F', '#701842', '#FFFFFF'],
-    ['#11A6A6', '#04484A', '#FFFFFF'], ['#F2701E', '#7A3002', '#FFFFFF'], ['#8DBE2D', '#3C5410', '#1B2600'],
+    ['#11A6A6', '#04484A', '#032A2A'], ['#F2701E', '#7A3002', '#2A1200'], ['#8DBE2D', '#3C5410', '#1B2600'],
     ['#9C6234', '#4A2A12', '#FFFFFF'], ['#4CB9F0', '#0F4C70', '#04202E'], ['#E8E1D2', '#6E6656', '#2A241A']
   ];
   var MAX = 12, NAME = 14;
@@ -24,6 +24,8 @@
   var TEACH_MS = 5200;
   // A player whose phone has gone quiet gets played for after this long, so nobody waits forever.
   var AWAY_MS = 9000;
+  // The room's vote on the next game runs this long, and the winner shows for a moment.
+  var POLL_MS = 20000, POLL_SHOW_MS = 4000;
 
   var games = {}, shelf = [], data = {};
   var s, version = 1, events = [];
@@ -32,7 +34,7 @@
     return {
       phase: 'lobby', players: [], next: 1, game: 'eights', options: {}, g: null, seats: [],
       lost: 0, paused: 0, step: 0, until: 0, result: null, tonight: {}, taught: {}, used: {}, notes: 1,
-      tv: false, hostKey: null
+      tv: false, hostKey: null, poll: null, polls: 1
     };
   }
   s = fresh();
@@ -80,6 +82,13 @@
       cut: function () { emit({ cut: true }); },
       buzz: function (id, kind) { var p = byId(id); if (p) p.buzz = { n: s.notes++, k: kind || 'turn' }; },
       tell: function (id, text) { var p = byId(id); if (p) p.note = { n: s.notes++, text: text }; },
+      /// Seats anyone who arrived after the game started. Only games that can take them call this.
+      latecomers: function () {
+        var late = s.players.filter(function (p) { return p.on && p.seated !== false && s.seats.indexOf(p.id) < 0; }).slice(0, Math.max(0, games[s.game].max - s.seats.length)).map(function (p) { return p.id; });
+        late.forEach(function (id) { s.seats.push(id); });
+        if (late.length) emit({ sound: 'join' });
+        return late;
+      },
       done: function (result) { finish(result, now); }
     };
   }
@@ -113,7 +122,23 @@
     changed();
   }
 
+  function fits(id) { var n = s.players.filter(function (p) { return p.seated !== false; }).length; return n >= games[id].min && n <= games[id].max; }
+
+  function tally() { var c = s.poll.options.map(function () { return 0; }); for (var id in s.poll.votes) c[s.poll.votes[id]]++; return c; }
+  function decide(now) {
+    var c = tally(), most = Math.max.apply(null, c), best = c.map(function (x, i) { return i; }).filter(function (i) { return c[i] === most; });
+    s.poll.winner = best[Math.floor(Math.random() * best.length)];
+    s.game = s.poll.options[s.poll.winner]; s.poll.until = now + POLL_SHOW_MS;
+    if (s.phase === 'over') { s.phase = 'lobby'; s.result = null; }
+    emit({ sound: 'win' }); emit({ say: 'The room picked ' + games[s.game].name + '.', after: 300 });
+    changed();
+  }
+
   function tick(now) {
+    if (s.poll) {
+      if (s.poll.winner == null && now >= s.poll.until) decide(now);
+      else if (s.poll.winner != null && now >= s.poll.until) { s.poll = null; changed(); }
+    }
     if (s.paused) return;
     var t = clock(now);
     if (s.phase === 'teach') {
@@ -160,6 +185,16 @@
       if (s.phase !== 'lobby' && s.phase !== 'over') return no('Wait for this game to end.');
       me.seated = m.out ? false : undefined; changed(); return yes;
     },
+    ballot: function (key, m, now) {
+      var me = byKey(key);
+      if (!me || !s.poll || s.poll.winner != null) return no();
+      var i = m.i | 0;
+      if (i < 0 || i >= s.poll.options.length) return no();
+      s.poll.votes[me.id] = i;
+      emit({ sound: 'tap' });
+      if (s.players.every(function (p) { return !p.on || p.seated === false || s.poll.votes[p.id] != null; })) s.poll.until = Math.min(s.poll.until, now + 1200);
+      changed(); return yes;
+    },
     leave: function (key) {
       var me = byKey(key);
       if (!me) return yes;
@@ -181,8 +216,18 @@
       }
       changed(); return yes;
     },
+    /// Puts the games that fit tonight's crowd to a vote on everyone's phone.
+    poll: function (m, now) {
+      if (s.phase !== 'lobby' && s.phase !== 'over') return no();
+      var options = shelf.filter(fits);
+      if (options.length < 2) return no('Only one game fits this many players.');
+      s.poll = { id: s.polls++, options: options, votes: {}, until: now + POLL_MS, winner: null };
+      emit({ sound: 'open' }); emit({ say: 'What are we playing next? Vote on your phone.', after: 300 });
+      changed(); return yes;
+    },
     start: function (m, now) {
       if (s.phase === 'play' || s.phase === 'teach') return no('A game is already going.');
+      s.poll = null;
       var game = games[s.game], n = s.players.filter(function (p) { return p.seated !== false; }).length;
       if (n < game.min) return no(game.name + ' needs at least ' + game.min + ' players.');
       if (n > game.max) return no(game.name + ' takes ' + game.max + ' players at most.');
@@ -245,22 +290,24 @@
 
   function view(key, now) {
     var me = byKey(key), tv = key === 'tv', host = key === 'host', t = clock(now), game = games[s.game];
+    // The host's own phone gets the host's extras on top of its seat.
+    var boss = host || (!!s.hostKey && key === s.hostKey);
     var o = {
       v: version, phase: s.phase, paused: !!s.paused, game: s.game, tv: s.tv,
       players: s.players.map(function (p) {
         var r = { id: p.id, name: p.name, color: p.color, paint: PAINT[p.color], on: p.on, wins: s.tonight[p.id] || 0 };
         if (p.seated === false) r.out = true;
-        if (host) r.host = !!p.host;
+        if (p.host) r.host = true;
         return r;
       }),
       seats: s.seats,
       info: { id: game.id, name: game.name, kind: game.kind, min: game.min, max: game.max, tagline: game.tagline, teach: game.teach || [] }
     };
-    if (s.phase === 'lobby' || s.phase === 'over' || host) {
+    if (s.phase === 'lobby' || s.phase === 'over' || boss) {
       o.options = optionsFor(s.game);
       o.shelf = shelf.map(function (id) { var x = games[id]; return { id: id, name: x.name, kind: x.kind, min: x.min, max: x.max, tagline: x.tagline, minutes: x.minutes }; });
     }
-    if (host) o.choices = (game.options || []).map(function (x) { return { k: x.k, label: x.label, values: x.values, names: x.names || x.values.map(String) }; });
+    if (boss) o.choices = (game.options || []).map(function (x) { return { k: x.k, label: x.label, values: x.values, names: x.names || x.values.map(String) }; });
     if (s.phase === 'teach') { o.step = s.step; o.left = s.until - t; o.stepFor = TEACH_MS; }
     if (s.phase === 'play' && s.g) {
       var who = tv ? 'tv' : host ? 'host' : me && s.seats.indexOf(me.id) >= 0 ? me.id : 'watch';
@@ -268,6 +315,12 @@
       o.canSkip = !!(game.canSkip && game.canSkip(s.g));
     }
     if (s.phase === 'over') o.result = s.result;
+    if (s.poll) {
+      var voter = me || (host && byKey(s.hostKey));
+      o.poll = { id: s.poll.id, options: s.poll.options.map(function (id) { return { id: id, name: games[id].name, kind: games[id].kind }; }), counts: tally(), voted: Object.keys(s.poll.votes), winner: s.poll.winner, left: s.poll.winner == null ? s.poll.until - now : null };
+      if (voter && s.poll.votes[voter.id] != null) o.poll.mine = s.poll.votes[voter.id];
+    }
+    if (s.phase === 'play' || s.phase === 'teach') o.late = game.late || null;
     if (tv || host) return o;
 
     o.you = me ? me.id : null;
@@ -298,7 +351,7 @@
       if (!games[s.game]) s.game = shelf[0];
       if ((s.phase === 'play' && !s.g) || ((s.phase === 'play' || s.phase === 'teach') && !games[s.game])) s.phase = 'lobby';
       // The game clock picks up where it stopped, and waits for the host to resume.
-      s.lost += now - at;
+      s.lost += now - at; s.poll = null;
       s.paused = s.phase === 'play' || s.phase === 'teach' ? now : 0;
       s.players.forEach(function (p) { p.on = false; p.offAt = clock(now); });
       changed(); return true;

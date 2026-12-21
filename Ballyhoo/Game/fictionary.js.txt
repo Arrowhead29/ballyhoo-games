@@ -26,6 +26,7 @@
 
   function round(c, g, swapped) {
     g.round++;
+    if (!swapped) c.latecomers().forEach(function (id) { g.seats.push(id); g.scores[id] = 0; });
     g.word = pickWord(c, g);
     g.fakes = {}; g.votes = {}; g.cards = []; g.swaps = 0; g.knew = {};
     g.stage = 'write'; g.since = c.now; g.until = c.now + g.write * 1000;
@@ -133,7 +134,7 @@
   };
 
   Ballyhoo.add({
-    id: 'fictionary', name: 'Fictionary', kind: 'Writing', min: 3, max: 12, minutes: '15', tagline: 'Fake the meaning of a real, ridiculous word.',
+    id: 'fictionary', name: 'Fictionary', kind: 'Writing', min: 3, max: 12, minutes: '15', late: 'word', tagline: 'Fake the meaning of a real, ridiculous word.',
     options: [
       { k: 'rounds', label: 'Words', values: [3, 5, 8], names: ['3 words', '5 words', '8 words'], v: 5 },
       { k: 'write', label: 'Writing time', values: [60, 90, 120], names: ['1 minute', '90 seconds', '2 minutes'], v: 90 }

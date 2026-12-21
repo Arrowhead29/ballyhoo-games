@@ -1,7 +1,7 @@
 name: iOS
 
-# Compiles the app, unsigned, on every push. It needs no secrets.
-# TestFlight builds run from the app-starter repo instead; see CLAUDE.md.
+# Compiles the app, unsigned, on every push, and plays whole games on its real web server.
+# It needs no secrets. TestFlight builds run from the app-starter repo instead; see CLAUDE.md.
 
 on:
   push:
@@ -42,6 +42,14 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee build.log
 
+      - name: Check the game's files are in the app
+        run: |
+          app=$(find build/DerivedData/Build/Products -name '*.app' -maxdepth 3 | head -1)
+          for f in room.js.txt eights.js.txt liars.js.txt moonrise.js.txt fictionary.js.txt words.json phone.html tv.html \
+                   display.woff2 displayitalic.woff2 text.woff2 open.m4a join.m4a flick.m4a rattle.m4a night.m4a word.m4a win.m4a; do
+            [ -f "$app/$f" ] || { echo "::error::$f is missing from the app"; exit 1; }
+          done
+
       - name: Compiler errors
         if: failure()
         run: |
@@ -49,3 +57,33 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           grep -E "error:" build.log | sort -u | head -150 | tee -a "$GITHUB_STEP_SUMMARY" || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  play:
+    name: Play whole games
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Play thousands of quick games against the rules
+        run: node Tools/sim.mjs 25
+
+      - name: Build the game's server for this Mac
+        run: swiftc -O Ballyhoo/Game/{Rules,WebServer,GameHost}.swift Tools/hosttest/main.swift -o hosttest
+
+      - name: Get WebKit, the browser engine iPhones use
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install -q playwright
+          venv/bin/playwright install webkit
+
+      - name: Play
+        run: |
+          for game in "eights 4 1" "liars 3 2" "moonrise 6 3" "fictionary 5 4"; do
+            set -- $game
+            ./hosttest Ballyhoo > server.log 2>&1 & server=$!
+            sleep 2; cat server.log
+            port=$(sed -n 's/.*on port \([0-9]*\).*/\1/p' server.log)
+            venv/bin/python Tools/play.py "$1" "$2" --seed "$3" --webkit --url "http://127.0.0.1:$port" || { cat server.log; kill $server; exit 1; }
+            kill $server
+          done

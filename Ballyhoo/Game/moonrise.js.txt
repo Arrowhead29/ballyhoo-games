@@ -42,7 +42,7 @@
 
   function dawn(c, g) {
     var w = wolves(g), wp = {};
-    w.forEach(function (id) { if (g.picks[id]) wp[id] = g.picks[id]; });
+    w.forEach(function (id) { if (g.picks[id] && g.roles[g.picks[id]] !== 'wolf') wp[id] = g.picks[id]; });
     var p = plurality(c, wp), target = p.best.length ? p.best[c.rand(p.best.length)] : null;
     if (!target) { var prey = living(g).filter(function (id) { return g.roles[id] !== 'wolf'; }); target = prey[c.rand(prey.length)]; }
     var healer = living(g).find(function (id) { return g.roles[id] === 'healer'; });
@@ -115,13 +115,9 @@
     c.done({ winners: winners, team: team, line: team === 'village' ? 'The last wolf is gone. The village wins!' : 'The wolves have taken Brambleby. The wolves win!' });
   }
 
-  /// What a role may pick at night.
-  function choices(g, id) {
-    var role = g.roles[id], all = living(g);
-    if (role === 'wolf') return all.filter(function (x) { return g.roles[x] !== 'wolf'; });
-    if (role === 'healer') return all.filter(function (x) { return x !== g.lastHeal; });
-    return all.filter(function (x) { return x !== id; });
-  }
+  /// Everyone picks from the same list, anyone alive but themselves, so a glance at someone's
+  /// screen gives nothing away. A wolf who picks another wolf just doesn't count tonight.
+  function choices(g, id) { return living(g).filter(function (x) { return x !== id; }); }
   function nightDone(g) { return living(g).every(function (id) { return g.picks[id]; }); }
 
   var ACT = {
@@ -133,7 +129,7 @@
     },
     pick: function (c, g, id, m) {
       if (g.stage !== 'night' || !g.alive[id]) return { ok: false, why: '' };
-      if (choices(g, id).indexOf(m.who) < 0) return { ok: false, why: g.roles[id] === 'healer' ? 'You can\u2019t protect the same person two nights running.' : '' };
+      if (choices(g, id).indexOf(m.who) < 0) return { ok: false, why: '' };
       g.picks[id] = m.who;
       c.sound('tap');
       if (nightDone(g)) g.until = Math.min(g.until, c.now + 2500);
@@ -218,7 +214,6 @@
         o.me = { role: role, alive: !!g.alive[who] };
         if (role === 'wolf') o.me.pack = g.seats.filter(function (id) { return id !== who && g.roles[id] === 'wolf'; });
         if (role === 'seer') o.me.seen = g.seen;
-        if (role === 'healer') o.me.last = g.lastHeal;
         if (g.stage === 'roles') o.me.ready = !!g.ready[who];
         if (g.stage === 'night' && g.alive[who]) {
           o.me.choices = choices(g, who); o.me.pick = g.picks[who] || null;

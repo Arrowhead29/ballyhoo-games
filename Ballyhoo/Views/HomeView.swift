@@ -1,71 +1,31 @@
 import SwiftUI
 
-/// Placeholder first screen. It shows the shared pieces working on a real phone, so the first
-/// TestFlight build proves the whole pipeline. Replace it with the app.
+/// The host's phone: the same page everyone plays on, with the host's controls switched on.
+/// The page lays itself out for the Duo, one pane either side of the fold when it's open.
 struct HomeView: View {
-    @State private var showsSettings = false
-    @State private var note = ""
-    @State private var halfFolded: Bool?
-
-    private var tv: TVDisplay { .shared }
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var wasAway = false
+    private var show: Show { .shared }
 
     var body: some View {
-        DuoPanes {
-            NavigationStack {
-                list
-                    .navigationTitle(AppInfo.name)
-                    .keyboardDismissButton()
-                    .toolbar {
-                        ToolbarItem(placement: .primaryAction) {
-                            Button("Settings", systemImage: "gearshape") { showsSettings = true }
-                        }
-                    }
+        WebScreen(page: .phone)
+            .ignoresSafeArea()
+            .background(Color(red: 0.08, green: 0.05, blue: 0.04).ignoresSafeArea())
+            .preferredColorScheme(.dark)
+            .sheet(isPresented: Binding(get: { show.showsSettings }, set: { show.showsSettings = $0 })) { SettingsView() }
+            .onAppear {
+                show.open()
+                Haptics.shared.prepare()
             }
-        } detail: {
-            ContentUnavailableView("Second Pane", systemImage: "rectangle.split.2x1",
-                                   description: Text("Shown when there\u{2019}s room, like on an open iPhone Duo."))
-        }
-        .onDuoHinge { halfFolded = $0 }
-        .sheet(isPresented: $showsSettings) { SettingsView() }
-        .onAppear { Haptics.shared.prepare() }
-    }
-
-    private var list: some View {
-        Form {
-            Section {
-                TextField("Type on the TV", text: $note)
-                    .onChange(of: note) { _, text in showOnTV(text) }
-                Button("Tap for a Click") { Haptics.shared.play(.click) }
+            .onChange(of: scenePhase) { _, phase in
+                // Opening Control Center to pick the TV only makes the app inactive, and the game goes on.
+                if phase == .background {
+                    wasAway = true
+                    show.close()
+                } else if phase == .active, wasAway {
+                    wasAway = false
+                    show.open()
+                }
             }
-            Section("This Device") {
-                LabeledContent("TV", value: tv.isConnected ? "Connected" : "Not connected")
-                LabeledContent("Hinge", value: hingeText)
-                LabeledContent("Version", value: AppInfo.version)
-            }
-        }
-    }
-
-    private var hingeText: String {
-        switch halfFolded {
-        case .some(true): return "Half folded"
-        case .some(false): return "Flat or closed"
-        case .none: return "None"
-        }
-    }
-
-    private func showOnTV(_ text: String) {
-        guard !text.isEmpty else {
-            tv.clear()
-            return
-        }
-        tv.show {
-            Text(text)
-                .font(.system(size: 80, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(60)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.accentColor.gradient)
-        }
     }
 }
