@@ -410,8 +410,15 @@ GAMES.eights = {
       this.peeking = showAlways; if (showAlways) this.peeking = false; this.paint(); };
     box.onpointercancel = () => { this.peeking = false; if (!showAlways) this.sel = -1; this.paint(); };
   },
-  /// Later cards lie on top, so each card owns the strip of it that shows: from its left edge to the next card's.
-  choose(e) { const n = this.cards.length; if (!n) return; const x = e.clientX - this.box.getBoundingClientRect().left, best = Math.max(0, Math.min(n - 1, this.step ? Math.floor((x - this.x0) / this.step) : 0)); if (best !== this.sel) { this.sel = best; if (this.peeking) buzz('tick'); } },
+  /// Later cards lie on top, so each card owns the strip of it that shows, from its own left edge to the
+  /// next card's, tilted the way the card is at the finger's height.
+  choose(e) {
+    const n = this.cards.length; if (!n) return;
+    const r = this.box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let best = 0;
+    this.cards.forEach((k, i) => { const up = (r.height - 34 + k.dy) - y, edge = k.x + up * Math.sin(k.rot * Math.PI / 180); if (x >= edge) best = i; });
+    if (best !== this.sel) { this.sel = best; if (this.peeking) buzz('tick'); }
+  },
   paint(y) {
     const open = this.peeking || showAlways, lift = this.peeking && y != null ? Math.max(0, Math.min(120, this.startY - y)) : 0;
     [...this.box.querySelectorAll('.card')].forEach((e, i) => {

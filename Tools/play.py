@@ -78,13 +78,17 @@ with sync_playwright() as p:
                     shot(pg, "phone-eights-turn"); fits = g.get("fits") or []
                     if fits and random.random() < .9:
                         c = random.choice(fits); i = g["mine"].index(c)
+                        # The middle of the strip of that card that shows, where a finger would go.
+                        box = pg.locator("#hand").bounding_box(); f = pg.evaluate("() => { const e = GAMES.eights; return [e.x0, e.step, e.cw, e.cards.length]; }")
+                        x = box["x"] + f[0] + i * f[1] + (f[2] / 2 if i == f[3] - 1 or not f[1] else f[1] / 2); y = box["y"] + box["height"] - 90
                         if name == NAMES[1]:  # This one holds, slides and flicks.
-                            box = pg.locator("#hand").bounding_box(); cards = pg.evaluate("() => GAMES.eights.cards.map(k => k.x + GAMES.eights.cw / 2)")
-                            x, y = box["x"] + cards[i] - pg.evaluate("() => GAMES.eights.cw / 2") + 12, box["y"] + box["height"] - 90
                             pg.mouse.move(x, y); pg.mouse.down(); time.sleep(.15); shot(pg, "phone-eights-peek"); pg.mouse.move(x, y - 50, steps=3); pg.mouse.move(x, y - 140, steps=3); pg.mouse.up()
                         else:
-                            pg.click(f"#hand .card[data-i='{i}']", position={"x": 12, "y": 60}, force=True); pg.click("#eplay")
-                        if c % 13 + 1 == 8: pg.wait_for_selector("#sheet:not([hidden])"); shot(pg, "phone-eights-suit"); pg.click(f"#sheet .suits button >> nth={random.randrange(4)}")
+                            pg.mouse.click(x, y); pg.click("#eplay")
+                        if c % 13 + 1 == 8:
+                            try: pg.wait_for_selector("#sheet:not([hidden])", timeout=4000)
+                            except Exception: raise RuntimeError(f"no suit sheet for card {c} (index {i}), page picked {pg.evaluate('() => GAMES.eights.sel')}, toast: {pg.evaluate('() => document.getElementById(\"toast\").textContent')}")
+                            shot(pg, "phone-eights-suit"); pg.click(f"#sheet .suits button >> nth={random.randrange(4)}")
                     elif not g["drew"]: pg.click("#edraw")
                     else: pg.click("#eb button:has-text('Pass')")
                     time.sleep(.25)
@@ -121,7 +125,7 @@ with sync_playwright() as p:
                         pg.click(f"#fb .defn >> nth={random.choice(choices)}"); shot(pg, "phone-fictionary-vote")
                     if g["stage"] in ("reveal", "scores"): shot(pg, f"phone-fictionary-{g['stage']}")
             except Exception as e:
-                errors.append(f"{name} ({G} {g.get('stage')}): {str(e).splitlines()[0]}")
+                errors.append(f"{name} ({G} {g.get('stage')}): {' | '.join(str(e).splitlines()[:4])}")
         time.sleep(.2)
     time.sleep(1.5); shot(tv, "tv-over"); shot(k, "host-over"); shot(ph[NAMES[1]], "phone-over")
     res = get("/state")["result"]
