@@ -1,0 +1,180 @@
+// Fictionary. The TV shows a real word almost nobody knows. Everyone writes a fake definition,
+// the real one is mixed in, and everyone votes for the one they think is real. Finding the real
+// one scores 2. Every vote your fake gets scores you 1. The words and their real definitions
+// come from Webster's Revised Unabridged Dictionary (1913), which is in the public domain.
+(function () {
+  'use strict';
+  var TEXT = 140, VOTE_MS = 60000, SHOW_MS = 4200, REAL_MS = 6500, SCORES_MS = 7000, EARLY_MS = 1500, SWAPS = 2;
+  var WORD_MS = 2500;
+
+  function pickWord(c, g) {
+    var words = c.data.words || [], fresh = words.filter(function (w) { return c.used.indexOf(w.w) < 0 && g.had.indexOf(w.w) < 0; });
+    if (!fresh.length) { c.used.length = 0; fresh = words.filter(function (w) { return g.had.indexOf(w.w) < 0; }); }
+    var w = fresh[c.rand(fresh.length)];
+    c.used.push(w.w); g.had.push(w.w);
+    return w;
+  }
+
+  /// Makes every definition look alike on the TV, so the real one doesn't stand out.
+  function tidy(t) {
+    t = Ballyhoo.tidy(t, TEXT).replace(/\s+([,.;:!?])/g, '$1');
+    if (!t) return '';
+    t = t.charAt(0).toUpperCase() + t.slice(1);
+    return /[.!?]$/.test(t) ? t : t + '.';
+  }
+  function plain(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+  function round(c, g, swapped) {
+    g.round++;
+    g.word = pickWord(c, g);
+    g.fakes = {}; g.votes = {}; g.cards = []; g.swaps = 0; g.knew = {};
+    g.stage = 'write'; g.since = c.now; g.until = c.now + g.write * 1000;
+    g.move = { n: ++g.moves, kind: 'word' };
+    c.cut();
+    c.sound('word');
+    c.say(swapped ? 'Somebody knows that one. Here\u2019s another: ' + g.word.w + '.' : (g.round === 1 ? 'The first word is: ' : 'Round ' + g.round + '. ') + g.word.w + '.', swapped ? 100 : 400);
+    c.changed();
+  }
+
+  function writers(c, g) { return g.seats.filter(function (id) { return c.on(id); }); }
+
+  function startVote(c, g) {
+    var cards = [{ by: null, text: g.word.d }];
+    Object.keys(g.fakes).forEach(function (id) {
+      // A fake that turns out to be the real definition counts as finding it.
+      if (plain(g.fakes[id]) === plain(g.word.d)) { g.knew[id] = true; return; }
+      cards.push({ by: id, text: g.fakes[id] });
+    });
+    g.cards = c.shuffle(cards);
+    g.stage = 'vote'; g.until = c.now + VOTE_MS; g.since = c.now;
+    g.move = { n: ++g.moves, kind: 'vote' };
+    c.cut();
+    c.sound('shuffle');
+    c.say('Which one is real? Vote on your phone.', 300);
+    g.seats.forEach(function (id) { c.buzz(id, 'turn'); });
+    c.changed();
+  }
+
+  function voters(c, g) { return g.seats.filter(function (id) { return c.on(id) && !g.knew[id] && g.cards.some(function (k) { return k.by !== id; }); }); }
+
+  function reveal(c, g) {
+    var real = g.cards.findIndex(function (k) { return !k.by; }), gained = {};
+    g.seats.forEach(function (id) { gained[id] = 0; });
+    Object.keys(g.votes).forEach(function (id) {
+      var k = g.cards[g.votes[id]];
+      if (!k) return;
+      if (!k.by) gained[id] += 2;
+      else if (k.by !== id) gained[k.by] += 1;
+    });
+    Object.keys(g.knew).forEach(function (id) { gained[id] += 2; });
+    g.seats.forEach(function (id) { g.scores[id] += gained[id]; });
+    // Fakes that fooled someone show first, the most votes last, then the real one.
+    var order = g.cards.map(function (k, i) { return i; }).filter(function (i) { return i !== real; });
+    var votesFor = function (i) { return Object.keys(g.votes).filter(function (id) { return g.votes[id] === i; }); };
+    order.sort(function (a, b) { return votesFor(a).length - votesFor(b).length; });
+    order = order.filter(function (i) { return votesFor(i).length; }).concat([real]);
+    g.show = order.map(function (i) { return { i: i, by: g.cards[i].by, text: g.cards[i].text, votes: votesFor(i) }; });
+    g.gained = gained;
+    g.stage = 'reveal'; g.since = c.now; g.until = c.now + SHOW_MS * (order.length - 1) + REAL_MS;
+    g.move = { n: ++g.moves, kind: 'reveal' };
+    c.cut();
+    g.show.forEach(function (x, n) {
+      var at = SHOW_MS * n + 300;
+      if (x.by) { c.sound('fooled', at); c.say(c.name(x.by) + ' wrote that one.', at + 400); }
+      else { c.sound('real', at); c.say('And the real one.', at + 200); }
+    });
+    c.changed();
+  }
+
+  function scores(c, g) {
+    g.stage = 'scores'; g.until = c.now + SCORES_MS;
+    g.move = { n: ++g.moves, kind: 'scores' };
+    c.sound('scores');
+    c.changed();
+  }
+
+  function finish(c, g) {
+    var best = Math.max.apply(null, g.seats.map(function (id) { return g.scores[id]; }));
+    var winners = g.seats.filter(function (id) { return g.scores[id] === best; });
+    g.stage = 'done';
+    c.done({ winners: winners, scores: g.scores, line: winners.map(c.name).join(' and ') + (winners.length > 1 ? ' win' : ' wins') + ' Fictionary!' });
+  }
+
+  var ACT = {
+    write: function (c, g, id, m) {
+      if (g.stage !== 'write') return { ok: false, why: 'Writing time is over.' };
+      var t = tidy(m.text);
+      if (t.length < 4) return { ok: false, why: 'Write a little more than that.' };
+      if (plain(t) === plain(g.word.w)) return { ok: false, why: 'Describe it without just repeating the word.' };
+      g.fakes[id] = t;
+      c.sound('tap');
+      if (writers(c, g).every(function (x) { return g.fakes[x]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    },
+    /// Someone knows this word already. Swap it, a couple of times a round at most.
+    know: function (c, g) {
+      if (g.stage !== 'write' || c.now - g.since > 30000) return { ok: false, why: 'Too late to swap this word.' };
+      if (g.swaps >= SWAPS) return { ok: false, why: 'No more swaps this round.' };
+      var swaps = g.swaps + 1;
+      g.round--; round(c, g, true); g.swaps = swaps;
+      return { ok: true };
+    },
+    vote: function (c, g, id, m) {
+      if (g.stage !== 'vote') return { ok: false, why: 'Voting is over.' };
+      var i = m.i | 0, k = g.cards[i];
+      if (!k) return { ok: false, why: '' };
+      if (k.by === id) return { ok: false, why: 'That one\u2019s yours. Pick another.' };
+      if (g.knew[id]) return { ok: false, why: 'You knew this one, so sit this vote out.' };
+      g.votes[id] = i;
+      c.sound('tap');
+      if (voters(c, g).every(function (x) { return g.votes[x] != null; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'fictionary', name: 'Fictionary', kind: 'Writing', min: 3, max: 12, minutes: '15', tagline: 'Fake the meaning of a real, ridiculous word.',
+    options: [
+      { k: 'rounds', label: 'Words', values: [3, 5, 8], names: ['3 words', '5 words', '8 words'], v: 5 },
+      { k: 'write', label: 'Writing time', values: [60, 90, 120], names: ['1 minute', '90 seconds', '2 minutes'], v: 90 }
+    ],
+    teach: [
+      'The TV shows a real word that almost nobody knows.',
+      'Write a fake definition that sounds real. The real one gets mixed in with yours.',
+      'Then vote for the definition you think is real.',
+      'Find the real one for 2 points. Score 1 for every player your fake fools.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), round: 0, rounds: c.opt.rounds, write: c.opt.write, scores: {}, moves: 0, had: [] };
+      g.seats.forEach(function (id) { g.scores[id] = 0; });
+      round(c, g);
+      return g;
+    },
+    tick: function (c, g) {
+      if (g.stage === 'write' && c.now - g.since > WORD_MS && writers(c, g).length && writers(c, g).every(function (x) { return g.fakes[x]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      if (c.now < g.until) return;
+      // Nobody wrote anything: on to the scores, nobody gains.
+      if (g.stage === 'write') { if (Object.keys(g.fakes).length) return startVote(c, g); g.show = []; g.gained = {}; g.cards = [{ by: null, text: g.word.d }]; return scores(c, g); }
+      if (g.stage === 'vote') return reveal(c, g);
+      if (g.stage === 'reveal') return scores(c, g);
+      if (g.stage === 'scores') return g.round >= g.rounds ? finish(c, g) : round(c, g);
+    },
+    skip: function (c, g) { if (g.stage === 'write' || g.stage === 'vote') g.until = Math.min(g.until, c.now + 300); },
+    canSkip: function (g) { return g.stage === 'write' || g.stage === 'vote'; },
+    view: function (c, g, who) {
+      var o = {
+        stage: g.stage, round: g.round, rounds: g.rounds, word: { w: g.word.w, p: g.word.p }, scores: g.scores, left: g.until - c.now,
+        move: g.move, seats: g.seats, swaps: SWAPS - g.swaps, wrote: Object.keys(g.fakes), voted: Object.keys(g.votes)
+      };
+      if (g.stage === 'vote') o.cards = g.cards.map(function (k) { return k.text; });
+      if (g.stage === 'reveal' || g.stage === 'scores') { o.cards = g.cards.map(function (k) { return k.text; }); o.show = g.show; o.showEach = SHOW_MS; o.gained = g.gained; o.real = g.word.d; }
+      if (g.stage === 'reveal') o.gone = c.now - g.since;
+      if (g.scores[who] != null) {
+        o.me = { fake: g.fakes[who] || null, knew: !!g.knew[who] };
+        if (g.stage === 'vote') { o.me.vote = g.votes[who] != null ? g.votes[who] : null; o.me.own = g.cards.findIndex(function (k) { return k.by === who; }); }
+      }
+      return o;
+    },
+    act: ACT
+  });
+})();

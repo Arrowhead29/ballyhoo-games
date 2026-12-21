@@ -1,0 +1,235 @@
+// Moonrise, our own take on the old hidden-role party game. Wolves hide among the villagers of
+// Brambleby. Each night the wolves take someone, the seer checks someone and the healer protects
+// someone. Each day the village talks it over and votes someone out. Everyone's role is on their
+// own phone, and everyone taps something at night, so nobody gives themselves away.
+(function () {
+  'use strict';
+  var ROLES_MS = 25000, NIGHT_MS = 45000, DAWN_MS = 9000, VOTE_MS = 50000, PAUSE_MS = 1500;
+  // The verdict: each vote shows in turn, then who's out.
+  var VOTE_SHOW_MS = 900, VERDICT_HOLD_MS = 6500, END_MS = 1000;
+  var NAMES = { wolf: 'Wolf', seer: 'Seer', healer: 'Healer', villager: 'Villager' };
+
+  function living(g) { return g.seats.filter(function (id) { return g.alive[id]; }); }
+  function wolves(g) { return living(g).filter(function (id) { return g.roles[id] === 'wolf'; }); }
+  function plurality(c, picks) {
+    var tally = {}, top = 0, best = [];
+    Object.keys(picks).forEach(function (k) { var t = picks[k]; if (t) tally[t] = (tally[t] || 0) + 1; });
+    Object.keys(tally).forEach(function (t) { if (tally[t] > top) { top = tally[t]; best = [t]; } else if (tally[t] === top) best.push(t); });
+    return { tally: tally, top: top, best: best };
+  }
+
+  function deal(c, g) {
+    var n = g.seats.length, wolfCount = n >= 12 ? 3 : n >= 7 ? 2 : 1, deck = [];
+    for (var i = 0; i < wolfCount; i++) deck.push('wolf');
+    deck.push('seer');
+    if (n >= 6) deck.push('healer');
+    while (deck.length < n) deck.push('villager');
+    c.shuffle(deck);
+    g.roles = {}; g.alive = {};
+    g.seats.forEach(function (id, i) { g.roles[id] = deck[i]; g.alive[id] = true; });
+  }
+
+  function night(c, g) {
+    g.night++;
+    g.stage = 'night'; g.until = c.now + NIGHT_MS; g.picks = {};
+    g.move = { n: ++g.moves, kind: 'night' };
+    c.cut();
+    c.sound('night');
+    c.say(g.night === 1 ? 'Night falls on Brambleby. Everyone, look at your phone, and keep it to yourself.' : 'Night falls again. Look at your phone.', 600);
+    living(g).forEach(function (id) { c.buzz(id, 'night'); });
+    c.changed();
+  }
+
+  function dawn(c, g) {
+    var w = wolves(g), wp = {};
+    w.forEach(function (id) { if (g.picks[id]) wp[id] = g.picks[id]; });
+    var p = plurality(c, wp), target = p.best.length ? p.best[c.rand(p.best.length)] : null;
+    if (!target) { var prey = living(g).filter(function (id) { return g.roles[id] !== 'wolf'; }); target = prey[c.rand(prey.length)]; }
+    var healer = living(g).find(function (id) { return g.roles[id] === 'healer'; });
+    var saved = healer && g.picks[healer] === target;
+    if (healer) g.lastHeal = g.picks[healer] || null;
+    var seer = living(g).find(function (id) { return g.roles[id] === 'seer'; });
+    if (seer && g.picks[seer]) g.seen.push({ night: g.night, who: g.picks[seer], wolf: g.roles[g.picks[seer]] === 'wolf' });
+    g.dawn = { taken: saved ? null : target, saved: !!saved };
+    if (!saved) { g.alive[target] = false; g.fallen.push({ id: target, night: g.night, how: 'taken' }); }
+    g.stage = 'dawn'; g.until = c.now + DAWN_MS; g.picks = {};
+    g.move = { n: ++g.moves, kind: 'dawn' };
+    c.cut();
+    c.sound('dawn');
+    if (saved) c.say('Morning in Brambleby. The wolves came in the night, but the healer got there first. Nobody was taken.', 500);
+    else c.say('Morning in Brambleby. The wolves took ' + c.name(target) + '.' + (g.reveal ? ' ' + c.name(target) + ' was ' + an(g.roles[target]) + '.' : ''), 500);
+    c.changed();
+  }
+  function an(role) { return (role === 'villager' ? 'a ' : 'the ') + NAMES[role].toLowerCase(); }
+
+  function day(c, g) {
+    if (winner(c, g)) return;
+    g.stage = 'day'; g.until = c.now + g.talk * 1000; g.ready = {};
+    g.move = { n: ++g.moves, kind: 'day' };
+    c.say('Talk it over. Who do you trust?', 300);
+    c.changed();
+  }
+
+  function vote(c, g) {
+    g.stage = 'vote'; g.until = c.now + VOTE_MS; g.votes = {};
+    g.move = { n: ++g.moves, kind: 'vote' };
+    c.sound('gong');
+    c.say('Time to vote. Pick who leaves the village, or no one.', 300);
+    living(g).forEach(function (id) { c.buzz(id, 'turn'); });
+    c.changed();
+  }
+
+  function verdict(c, g) {
+    var votes = {};
+    Object.keys(g.votes).forEach(function (id) { if (g.votes[id] !== 'none') votes[id] = g.votes[id]; });
+    var p = plurality(c, votes), none = Object.keys(g.votes).filter(function (id) { return g.votes[id] === 'none'; }).length;
+    var out = p.best.length === 1 && p.top > none ? p.best[0] : null;
+    g.verdict = { out: out, votes: g.votes, tie: p.best.length > 1, order: living(g).filter(function (id) { return g.votes[id]; }) };
+    if (out) { g.alive[out] = false; g.fallen.push({ id: out, night: g.night, how: 'banished' }); }
+    g.stage = 'verdict';
+    var showing = VOTE_SHOW_MS * g.verdict.order.length;
+    g.until = c.now + showing + VERDICT_HOLD_MS;
+    g.move = { n: ++g.moves, kind: 'verdict' };
+    c.cut();
+    for (var i = 0; i < g.verdict.order.length; i++) c.sound('tick', VOTE_SHOW_MS * (i + 1));
+    if (out) {
+      c.sound('banish', showing + 400);
+      c.say('The village has spoken. ' + c.name(out) + ' must leave.' + (g.reveal ? ' ' + c.name(out) + ' was ' + an(g.roles[out]) + '.' : ''), showing + 500);
+    } else c.say(p.best.length > 1 ? 'A tie. Nobody leaves today.' : 'Nobody leaves today.', showing + 500);
+    c.changed();
+  }
+
+  /// Ends the game if one side has won. Wolves win once they match the rest.
+  function winner(c, g) {
+    var w = wolves(g).length, rest = living(g).length - w, team = !w ? 'village' : w >= rest ? 'wolves' : null;
+    if (!team) return false;
+    g.stage = 'end'; g.team = team; g.until = c.now + END_MS;
+    g.move = { n: ++g.moves, kind: 'end' };
+    c.changed();
+    return true;
+  }
+
+  function finish(c, g) {
+    var team = g.team, winners = g.seats.filter(function (id) { return (g.roles[id] === 'wolf') === (team === 'wolves'); });
+    g.stage = 'done';
+    c.done({ winners: winners, team: team, line: team === 'village' ? 'The last wolf is gone. The village wins!' : 'The wolves have taken Brambleby. The wolves win!' });
+  }
+
+  /// What a role may pick at night.
+  function choices(g, id) {
+    var role = g.roles[id], all = living(g);
+    if (role === 'wolf') return all.filter(function (x) { return g.roles[x] !== 'wolf'; });
+    if (role === 'healer') return all.filter(function (x) { return x !== g.lastHeal; });
+    return all.filter(function (x) { return x !== id; });
+  }
+  function nightDone(g) { return living(g).every(function (id) { return g.picks[id]; }); }
+
+  var ACT = {
+    seen: function (c, g, id) {
+      if (g.stage !== 'roles') return { ok: true };
+      g.ready[id] = true;
+      if (g.seats.every(function (x) { return g.ready[x]; })) g.until = Math.min(g.until, c.now + 1500);
+      return { ok: true };
+    },
+    pick: function (c, g, id, m) {
+      if (g.stage !== 'night' || !g.alive[id]) return { ok: false, why: '' };
+      if (choices(g, id).indexOf(m.who) < 0) return { ok: false, why: g.roles[id] === 'healer' ? 'You can\u2019t protect the same person two nights running.' : '' };
+      g.picks[id] = m.who;
+      c.sound('tap');
+      if (nightDone(g)) g.until = Math.min(g.until, c.now + 2500);
+      return { ok: true };
+    },
+    ready: function (c, g, id) {
+      if (g.stage !== 'day' || !g.alive[id]) return { ok: false, why: '' };
+      g.ready[id] = !g.ready[id];
+      var n = living(g).filter(function (x) { return g.ready[x]; }).length;
+      if (n > living(g).length / 2) vote(c, g);
+      return { ok: true };
+    },
+    vote: function (c, g, id, m) {
+      if (g.stage !== 'vote' || !g.alive[id]) return { ok: false, why: '' };
+      if (m.who !== 'none' && (m.who === id || !g.alive[m.who])) return { ok: false, why: '' };
+      g.votes[id] = m.who;
+      c.sound('tap');
+      if (living(g).every(function (x) { return g.votes[x]; })) g.until = Math.min(g.until, c.now + 1500);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'moonrise', name: 'Moonrise', kind: 'Hidden roles', min: 5, max: 12, minutes: '20', tagline: 'Wolves hide among the villagers. Find them before morning runs out.',
+    options: [
+      { k: 'talk', label: 'Talking time', values: [120, 180, 300], names: ['2 minutes', '3 minutes', '5 minutes'], v: 180 },
+      { k: 'reveal', label: 'When someone\u2019s out', values: [true, false], names: ['Show their role', 'Keep it secret'], v: true }
+    ],
+    teach: [
+      'Wolves are hiding in Brambleby. Your phone says who you are. Keep it to yourself.',
+      'At night the wolves pick someone to take. The seer checks one person. The healer protects one.',
+      'Everyone taps a name at night, so nobody can tell who\u2019s who by watching.',
+      'By day, talk it out, then vote to send someone away.',
+      'The village wins when every wolf is gone. The wolves win once they match the village.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), night: 0, moves: 0, seen: [], fallen: [], lastHeal: null, talk: c.opt.talk, reveal: c.opt.reveal, ready: {}, picks: {}, votes: {} };
+      deal(c, g);
+      g.stage = 'roles'; g.until = c.now + ROLES_MS;
+      g.move = { n: ++g.moves, kind: 'roles' };
+      c.sound('deal');
+      c.say('Look at your phone to see who you are. Hold it close.', 400);
+      return g;
+    },
+    tick: function (c, g) {
+      if (g.stage === 'night') {
+        // Anyone whose phone is gone picks someone at random, so the night still ends.
+        living(g).forEach(function (id) {
+          if (!g.picks[id] && c.away(id) && c.now - g.until + NIGHT_MS > PAUSE_MS) { var x = choices(g, id); g.picks[id] = x[c.rand(x.length)]; c.changed(); }
+        });
+        if (nightDone(g)) g.until = Math.min(g.until, c.now + 2500);
+      }
+      if (c.now < g.until) return;
+      if (g.stage === 'roles') return night(c, g);
+      if (g.stage === 'night') return dawn(c, g);
+      if (g.stage === 'dawn') return day(c, g);
+      if (g.stage === 'day') return vote(c, g);
+      if (g.stage === 'vote') return verdict(c, g);
+      if (g.stage === 'verdict') { if (!winner(c, g)) night(c, g); return; }
+      if (g.stage === 'end') return finish(c, g);
+    },
+    skip: function (c, g) {
+      if (g.stage === 'roles' || g.stage === 'day') g.until = c.now;
+      if (g.stage === 'night' || g.stage === 'vote') g.until = Math.min(g.until, c.now + 1500);
+    },
+    canSkip: function (g) { return g.stage === 'roles' || g.stage === 'day' || g.stage === 'vote'; },
+    view: function (c, g, who) {
+      var o = {
+        stage: g.stage, night: g.night, alive: living(g), fallen: g.fallen.map(function (f) { var r = { id: f.id, how: f.how, night: f.night }; if (g.reveal || g.stage === 'done') r.role = g.roles[f.id]; return r; }),
+        left: g.until ? g.until - c.now : null, move: g.move, seats: g.seats, reveal: g.reveal,
+        counts: { wolf: g.seats.filter(function (id) { return g.roles[id] === 'wolf'; }).length, healer: g.seats.some(function (id) { return g.roles[id] === 'healer'; }) }
+      };
+      if (g.stage === 'roles') o.ready = Object.keys(g.ready).length;
+      if (g.stage === 'night') o.picked = living(g).filter(function (id) { return g.picks[id]; }).length;
+      if (g.stage === 'dawn') o.dawn = g.dawn;
+      if (g.stage === 'day') o.ready = living(g).filter(function (id) { return g.ready[id]; }).length;
+      if (g.stage === 'vote') o.voted = living(g).filter(function (id) { return g.votes[id]; }).length;
+      if (g.stage === 'verdict') { o.verdict = g.verdict; o.showEach = VOTE_SHOW_MS; }
+      if (g.stage === 'end' || g.stage === 'done') { o.team = g.team; o.roles = g.roles; }
+      if (g.roles[who]) {
+        var role = g.roles[who];
+        o.me = { role: role, alive: !!g.alive[who] };
+        if (role === 'wolf') o.me.pack = g.seats.filter(function (id) { return id !== who && g.roles[id] === 'wolf'; });
+        if (role === 'seer') o.me.seen = g.seen;
+        if (role === 'healer') o.me.last = g.lastHeal;
+        if (g.stage === 'roles') o.me.ready = !!g.ready[who];
+        if (g.stage === 'night' && g.alive[who]) {
+          o.me.choices = choices(g, who); o.me.pick = g.picks[who] || null;
+          // Wolves see where the pack is leaning.
+          if (role === 'wolf') { o.me.pack_picks = {}; wolves(g).forEach(function (id) { if (g.picks[id]) o.me.pack_picks[id] = g.picks[id]; }); }
+        }
+        if (g.stage === 'day') o.me.ready = !!g.ready[who];
+        if (g.stage === 'vote') o.me.vote = g.votes[who] || null;
+      }
+      return o;
+    },
+    act: ACT
+  });
+})();

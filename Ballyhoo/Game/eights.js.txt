@@ -1,0 +1,184 @@
+// Crazy Eights. Match the top card by number or suit, or play an eight and pick the suit.
+// A card is a number: suit = floor(n % 52 / 13) (0 spades, 1 hearts, 2 diamonds, 3 clubs),
+// rank = n % 13 + 1 (1 ace, 11 jack, 12 queen, 13 king). Big tables play with two decks.
+(function () {
+  'use strict';
+  var DEAL_MS = 2600, OVER_MS = 9000, PAUSE_MS = 700;
+  var suit = function (n) { return Math.floor(n % 52 / 13); }, rank = function (n) { return n % 13 + 1; };
+  var SUITS = ['spades', 'hearts', 'diamonds', 'clubs'];
+  var RANKS = [0, 'ace', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'jack', 'queen', 'king'];
+  function points(n) { var r = rank(n); return r === 8 ? 50 : r > 10 ? 10 : r; }
+  function said(n) { return RANKS[rank(n)] + ' of ' + SUITS[suit(n)]; }
+  function sorted(hand) { return hand.slice().sort(function (a, b) { return suit(a) - suit(b) || (rank(a) === 1 ? 14 : rank(a)) - (rank(b) === 1 ? 14 : rank(b)) || a - b; }); }
+
+  function top(g) { return g.pile[g.pile.length - 1]; }
+  function legal(g, n) { return rank(n) === 8 || suit(n) === g.suit || rank(n) === rank(top(g)); }
+  function current(g) { return g.seats[g.turn]; }
+
+  function deal(c, g) {
+    var n = g.seats.length, decks = n > 5 ? 2 : 1, cards = [];
+    for (var i = 0; i < 52 * decks; i++) cards.push(i);
+    c.shuffle(cards);
+    g.hands = {};
+    var each = n === 2 ? 7 : 5;
+    g.seats.forEach(function (id) { g.hands[id] = cards.splice(0, each); });
+    // The first card up can't be an eight.
+    var first = cards.findIndex(function (x) { return rank(x) !== 8; });
+    g.pile = cards.splice(first, 1);
+    g.stock = cards;
+    g.suit = suit(g.pile[0]);
+    g.turn = g.dealer = (g.dealer + 1) % n;
+    g.drew = false; g.passes = 0; g.stage = 'deal'; g.until = c.now + DEAL_MS; g.out = null;
+    g.move = { n: ++g.moves, kind: 'deal' };
+    c.sound('deal');
+    c.changed();
+  }
+
+  function refill(c, g) {
+    if (g.stock.length || g.pile.length < 2) return;
+    var keep = g.pile.pop();
+    g.stock = c.shuffle(g.pile);
+    g.pile = [keep];
+    g.move = { n: ++g.moves, kind: 'shuffle' };
+    c.sound('shuffle');
+  }
+
+  function next(c, g) {
+    g.turn = (g.turn + g.seats.length + 1) % g.seats.length;
+    g.drew = false; g.since = c.now;
+    c.buzz(current(g), 'turn');
+  }
+
+  function play(c, g, id, n, s) {
+    var hand = g.hands[id];
+    hand.splice(hand.indexOf(n), 1);
+    g.pile.push(n);
+    g.suit = rank(n) === 8 ? s : suit(n);
+    g.passes = 0;
+    g.move = { n: ++g.moves, kind: 'play', by: id, card: n, suit: g.suit };
+    c.sound(rank(n) === 8 ? 'eight' : 'flick');
+    if (rank(n) === 8) c.say('Eight. ' + SUITS[s].charAt(0).toUpperCase() + SUITS[s].slice(1) + '.', 250);
+    if (!hand.length) return over(c, g, id);
+    if (hand.length === 1) c.sound('last', 300);
+    next(c, g);
+  }
+
+  function over(c, g, winner) {
+    var gained = 0, left = {};
+    g.seats.forEach(function (id) {
+      left[id] = g.hands[id].reduce(function (a, n) { return a + points(n); }, 0);
+      if (id !== winner) gained += left[id];
+    });
+    if (!winner) {
+      // Nobody could go: the lightest hand takes it.
+      winner = g.seats.slice().sort(function (a, b) { return left[a] - left[b]; })[0];
+      gained = g.seats.reduce(function (a, id) { return a + (id === winner ? 0 : left[id] - left[winner]); }, 0);
+    }
+    g.scores[winner] += gained;
+    g.out = { winner: winner, gained: gained, left: left, hands: JSON.parse(JSON.stringify(g.hands)) };
+    g.stage = 'over'; g.until = c.now + OVER_MS;
+    g.move = { n: ++g.moves, kind: 'out', by: winner };
+    c.sound('out', 200);
+    c.say(c.name(winner) + (g.total > 1 ? ' wins the hand, and ' + gained + ' points.' : ' is out!'), 600);
+    c.changed();
+  }
+
+  function end(c, g) {
+    var best = Math.max.apply(null, g.seats.map(function (id) { return g.scores[id]; }));
+    var winners = g.total > 1 ? g.seats.filter(function (id) { return g.scores[id] === best; }) : [g.out.winner];
+    c.done({ winners: winners, scores: g.total > 1 ? g.scores : null, line: winners.map(c.name).join(' and ') + (winners.length > 1 ? ' win' : ' wins') + ' Crazy Eights!' });
+  }
+
+  /// Plays for someone whose phone is gone: the first card that fits, keeping eights for last.
+  function autoplay(c, g, id) {
+    var hand = g.hands[id], fits = hand.filter(function (n) { return legal(g, n); });
+    var plain = fits.filter(function (n) { return rank(n) !== 8; });
+    if (plain.length || fits.length) {
+      var n = (plain.length ? plain : fits)[0], count = [0, 0, 0, 0];
+      hand.forEach(function (x) { if (x !== n) count[suit(x)]++; });
+      return play(c, g, id, n, count.indexOf(Math.max.apply(null, count)));
+    }
+    if (!g.drew && (g.stock.length || g.pile.length > 1)) return ACT.draw(c, g, id);
+    return ACT.pass(c, g, id);
+  }
+
+  var ACT = {
+    play: function (c, g, id, m) {
+      if (g.stage !== 'play' || current(g) !== id) return { ok: false, why: 'Wait for your turn.' };
+      var n = m.card | 0;
+      if (g.hands[id].indexOf(n) < 0) return { ok: false, why: '' };
+      if (!legal(g, n)) return { ok: false, why: 'Match the ' + RANKS[rank(top(g))] + ' or the ' + SUITS[g.suit].slice(0, -1) + ', or play an eight.' };
+      var s = m.suit | 0;
+      if (rank(n) === 8 && (m.suit == null || s < 0 || s > 3)) return { ok: false, why: 'Pick a suit for your eight.', suit: true };
+      play(c, g, id, n, s);
+      return { ok: true };
+    },
+    draw: function (c, g, id) {
+      if (g.stage !== 'play' || current(g) !== id) return { ok: false, why: 'Wait for your turn.' };
+      if (g.drew) return { ok: false, why: 'You already drew. Play a card or pass.' };
+      refill(c, g);
+      if (!g.stock.length) { g.drew = true; return { ok: false, why: 'The deck is empty. Play a card or pass.' }; }
+      var n = g.stock.pop();
+      g.hands[id].push(n);
+      g.drew = true;
+      g.move = { n: ++g.moves, kind: 'draw', by: id };
+      c.sound('draw');
+      return { ok: true, card: n };
+    },
+    pass: function (c, g, id) {
+      if (g.stage !== 'play' || current(g) !== id) return { ok: false, why: 'Wait for your turn.' };
+      if (!g.drew) return { ok: false, why: 'Draw a card first.' };
+      g.passes++;
+      g.move = { n: ++g.moves, kind: 'pass', by: id };
+      c.sound('pass');
+      // Everyone passed in a row with nothing left to draw: the hand is stuck.
+      if (g.passes >= g.seats.length && !g.stock.length && g.pile.length < 2) return over(c, g, null), { ok: true };
+      next(c, g);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'eights', name: 'Crazy Eights', kind: 'Cards', min: 2, max: 8, minutes: '10', tagline: 'Match the suit or the number. Eights are wild.',
+    options: [{ k: 'hands', label: 'Hands', values: [1, 3, 5], names: ['One hand', '3 hands', '5 hands'], v: 1 }],
+    teach: [
+      'Match the card on the table by number or by suit.',
+      'Eights are wild. Play one any time, then pick the next suit.',
+      'Can\u2019t go? Draw a card. Play it if you can, or pass.',
+      'First to empty their hand wins, and scores the cards everyone else is holding.',
+      'On your phone: hold to see your cards, slide to pick one, and flick it up to play.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), scores: {}, hand: 0, total: c.opt.hands, moves: 0, dealer: c.rand(c.seats.length) - 1, since: c.now };
+      g.seats.forEach(function (id) { g.scores[id] = 0; });
+      g.hand = 1;
+      deal(c, g);
+      return g;
+    },
+    tick: function (c, g) {
+      if (g.stage === 'deal' && c.now >= g.until) { g.stage = 'play'; g.since = c.now; c.buzz(current(g), 'turn'); c.changed(); return; }
+      if (g.stage === 'over' && c.now >= g.until) {
+        if (g.hand >= g.total) return end(c, g);
+        g.hand++; deal(c, g); return;
+      }
+      if (g.stage === 'play' && c.now - g.since > PAUSE_MS && c.away(current(g)) && c.now - (g.autoAt || 0) > 1200) {
+        g.autoAt = c.now; autoplay(c, g, current(g)); c.changed();
+      }
+    },
+    view: function (c, g, who) {
+      var o = {
+        stage: g.stage, hand: g.hand, total: g.total, turn: current(g), suit: g.suit, top: top(g), stock: g.stock.length,
+        pile: g.pile.slice(-7), counts: {}, scores: g.scores, move: g.move, drew: g.drew, left: g.until ? g.until - c.now : null, seats: g.seats
+      };
+      g.seats.forEach(function (id) { o.counts[id] = g.hands[id].length; });
+      if (g.stage === 'over') o.out = g.out;
+      if (g.hands[who]) {
+        o.mine = sorted(g.hands[who]);
+        if (g.stage === 'play' && current(g) === who) o.fits = o.mine.filter(function (n) { return legal(g, n); });
+      }
+      return o;
+    },
+    act: ACT,
+    said: said
+  });
+})();

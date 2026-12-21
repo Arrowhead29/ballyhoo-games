@@ -1,0 +1,167 @@
+// Liar's Dice. Everyone hides five dice under a cup and bids on how many of one face are on the
+// whole table. Raise the bid or call "Liar!". Whoever's wrong loses a die. Last one with dice wins.
+(function () {
+  'use strict';
+  var ROLL_MS = 9000, SETTLE_MS = 1400, PAUSE_MS = 800;
+  // The reveal: cups up, then each seat's matching dice counted, then who loses one.
+  var LIFT_MS = 1600, SEAT_MS = 650, VERDICT_MS = 4200;
+  var WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+  var FACES = ['', 'ones', 'twos', 'threes', 'fours', 'fives', 'sixes'];
+  function count(q) { return WORDS[q] || String(q); }
+  function bidSaid(b) { return count(b.q) + ' ' + (b.q === 1 ? FACES[b.f].slice(0, -1).replace(/sixe$/, 'six') : FACES[b.f]); }
+
+  function alive(g) { return g.seats.filter(function (id) { return g.left[id] > 0; }); }
+  function total(g) { return alive(g).reduce(function (a, id) { return a + g.left[id]; }, 0); }
+  function current(g) { return g.seats[g.turn]; }
+  function after(g, i) { var n = g.seats.length; for (var k = 1; k <= n; k++) { var j = (i + k) % n; if (g.left[g.seats[j]] > 0) return j; } return i; }
+  function lowest(g) { return { q: 1, f: g.wild ? 2 : 1 }; }
+  /// The smallest bid that beats this one.
+  function above(g, b) {
+    if (!b) return lowest(g);
+    return b.f < 6 ? { q: b.q, f: b.f + 1 } : { q: b.q + 1, f: g.wild ? 2 : 1 };
+  }
+  function beats(b, last) { return !last || b.q > last.q || (b.q === last.q && b.f > last.f); }
+  function matches(g, d, f) { return d === f || (g.wild && d === 1 && f !== 1); }
+
+  function round(c, g) {
+    g.dice = {}; g.rolled = {};
+    alive(g).forEach(function (id) {
+      g.dice[id] = [];
+      for (var i = 0; i < g.left[id]; i++) g.dice[id].push(1 + c.rand(6));
+      g.dice[id].sort();
+    });
+    g.bid = null; g.bids = []; g.stage = 'roll'; g.until = c.now + ROLL_MS; g.result = null; g.round++;
+    g.move = { n: ++g.moves, kind: 'roll' };
+    c.changed();
+  }
+
+  function startBidding(c, g) {
+    alive(g).forEach(function (id) { g.rolled[id] = true; });
+    g.stage = 'bid'; g.until = 0; g.since = c.now;
+    c.sound('settle');
+    c.buzz(current(g), 'turn');
+    c.changed();
+  }
+
+  function liar(c, g, id) {
+    var b = g.bid, found = 0, by = {};
+    alive(g).forEach(function (p) { by[p] = g.dice[p].filter(function (d) { return matches(g, d, b.f); }).length; found += by[p]; });
+    var loser = found >= b.q ? id : b.by;
+    g.result = { caller: id, bidder: b.by, q: b.q, f: b.f, found: found, by: by, loser: loser, dice: JSON.parse(JSON.stringify(g.dice)), wild: g.wild };
+    g.stage = 'reveal';
+    g.until = c.now + LIFT_MS + SEAT_MS * alive(g).length + VERDICT_MS;
+    g.move = { n: ++g.moves, kind: 'liar', by: id };
+    c.cut();
+    c.sound('liar');
+    c.say(c.name(id) + ' calls liar!', 100);
+    c.sound('lift', LIFT_MS - 500);
+    var at = LIFT_MS + SEAT_MS * alive(g).length;
+    c.say('There ' + (found === 1 ? 'is ' : 'are ') + count(found) + '. ' + c.name(loser) + ' loses a die.', at);
+    c.sound('lose', at + 200);
+    c.changed();
+  }
+
+  function settle(c, g) {
+    var r = g.result;
+    g.left[r.loser]--;
+    var still = alive(g);
+    if (still.length < 2) {
+      g.stage = 'done';
+      return c.done({ winners: still, line: c.name(still[0]) + ' wins Liar\u2019s Dice!' });
+    }
+    if (!g.left[r.loser]) c.say(c.name(r.loser) + ' is out of dice.', 0);
+    g.turn = g.left[r.loser] ? g.seats.indexOf(r.loser) : after(g, g.seats.indexOf(r.loser));
+    round(c, g);
+  }
+
+  /// For someone whose phone is gone: call when the bid looks too high, otherwise nudge it up.
+  function autoplay(c, g, id) {
+    var mine = g.dice[id], others = total(g) - mine.length;
+    if (g.bid) {
+      var have = mine.filter(function (d) { return matches(g, d, g.bid.f); }).length;
+      var expect = have + others * (g.wild && g.bid.f !== 1 ? 1 / 3 : 1 / 6);
+      if (g.bid.q > expect + 0.5) return liar(c, g, id);
+    }
+    var best = g.wild ? 2 : 1, most = -1;
+    for (var f = g.wild ? 2 : 1; f <= 6; f++) {
+      var n = mine.filter(function (d) { return matches(g, d, f); }).length;
+      if (n > most) { most = n; best = f; }
+    }
+    var b = !g.bid ? { q: Math.max(1, Math.floor(most + others * (g.wild ? 1 / 3 : 1 / 6))), f: best }
+      : { q: best > g.bid.f ? g.bid.q : g.bid.q + 1, f: best };
+    if (b.q > total(g)) return g.bid ? liar(c, g, id) : ACT.bid(c, g, id, lowest(g));
+    ACT.bid(c, g, id, b);
+  }
+
+  var ACT = {
+    roll: function (c, g, id) {
+      if (g.stage !== 'roll' || g.rolled[id] || !g.left[id]) return { ok: true };
+      g.rolled[id] = true;
+      c.sound('rattle');
+      if (alive(g).every(function (p) { return g.rolled[p]; })) g.until = Math.min(g.until, c.now + SETTLE_MS);
+      return { ok: true };
+    },
+    bid: function (c, g, id, m) {
+      if (g.stage !== 'bid' || current(g) !== id) return { ok: false, why: 'Wait for your turn.' };
+      var b = { q: m.q | 0, f: m.f | 0, by: id };
+      if (b.f < (g.wild ? 2 : 1) || b.f > 6) return { ok: false, why: g.wild ? 'Ones are wild, so bid on twos to sixes.' : 'Pick a face from one to six.' };
+      if (b.q < 1 || b.q > total(g)) return { ok: false, why: 'There are only ' + total(g) + ' dice on the table.' };
+      if (!beats(b, g.bid)) return { ok: false, why: 'Go higher: more dice, or the same number of a bigger face.' };
+      g.bid = b; g.bids.push(b);
+      g.move = { n: ++g.moves, kind: 'bid', by: id, q: b.q, f: b.f };
+      c.sound('bid');
+      c.say(bidSaid(b), 100);
+      g.turn = after(g, g.turn); g.since = c.now;
+      c.buzz(current(g), 'turn');
+      return { ok: true };
+    },
+    liar: function (c, g, id) {
+      if (g.stage !== 'bid' || current(g) !== id) return { ok: false, why: 'Wait for your turn.' };
+      if (!g.bid) return { ok: false, why: 'There\u2019s no bid to call yet.' };
+      liar(c, g, id);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'liars', name: 'Liar\u2019s Dice', kind: 'Dice', min: 2, max: 10, minutes: '15', tagline: 'Hidden dice, big bids, and one word: Liar!',
+    options: [
+      { k: 'dice', label: 'Dice each', values: [3, 5], names: ['3 dice (quick)', '5 dice'], v: 5 },
+      { k: 'wild', label: 'Ones', values: [true, false], names: ['Ones are wild', 'Ones are ones'], v: true }
+    ],
+    teach: [
+      'Everyone shakes their dice under a cup. Only you can see yours.',
+      'Take turns bidding on how many of one face are on the whole table, counting everyone\u2019s dice.',
+      'Each bid goes higher: more dice, or the same number of a bigger face.',
+      'Think the last bid is a lie? Call Liar! Every cup comes up and the dice get counted.',
+      'Whoever was wrong loses a die. Last one with dice wins. Ones are wild unless the host turns that off.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), left: {}, wild: c.opt.wild, moves: 0, round: 0, turn: c.rand(c.seats.length), since: c.now };
+      g.seats.forEach(function (id) { g.left[id] = c.opt.dice; });
+      round(c, g);
+      return g;
+    },
+    tick: function (c, g) {
+      if (g.stage === 'roll') {
+        alive(g).forEach(function (id) { if (!g.rolled[id] && c.away(id)) ACT.roll(c, g, id); });
+        if (c.now >= g.until) startBidding(c, g);
+        return;
+      }
+      if (g.stage === 'reveal' && c.now >= g.until) return settle(c, g);
+      if (g.stage === 'bid' && c.now - g.since > PAUSE_MS && c.away(current(g)) && c.now - (g.autoAt || 0) > 1500) {
+        g.autoAt = c.now; autoplay(c, g, current(g)); c.changed();
+      }
+    },
+    view: function (c, g, who) {
+      var o = {
+        stage: g.stage, round: g.round, turn: current(g), bid: g.bid, bids: g.bids.slice(-8), left: g.left, total: total(g), wild: g.wild,
+        rolled: Object.keys(g.rolled), move: g.move, next: above(g, g.bid), seats: g.seats, time: g.until ? g.until - c.now : null
+      };
+      if (g.stage === 'reveal') { o.result = g.result; o.liftFor = LIFT_MS; o.seatFor = SEAT_MS; }
+      if (g.dice[who]) { o.mine = g.dice[who]; o.rolledMine = !!g.rolled[who]; }
+      return o;
+    },
+    act: ACT
+  });
+})();

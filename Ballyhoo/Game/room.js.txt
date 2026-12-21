@@ -1,0 +1,311 @@
+// Ballyhoo's room: who's here, which game is up, and the clock every game runs on. Each game lives
+// in its own file and adds itself with Ballyhoo.add(). The app runs these with JavaScriptCore and
+// Tools/ runs them with Node, so whole games can be tested without a Mac. They're .txt because Xcode
+// may leave .js files out of the app.
+//
+// Nothing here knows about screens, sound or the network. Time comes in as milliseconds.
+//   Ballyhoo.handle(key, message, now)  a phone (or 'host', the app itself) did something
+//   Ballyhoo.tick(now)                  call about ten times a second
+//   Ballyhoo.view(key, now)             what that phone, 'host' or 'tv' should show
+//   Ballyhoo.events()                   sounds and lines to say since the last call
+//   Ballyhoo.version                    goes up whenever a screen needs to change
+(function (root) {
+  'use strict';
+
+  // Each seat's color: the main one, a dark one, and what to write on the main one.
+  var PAINT = [
+    ['#E4412B', '#7A1A0E', '#FFFFFF'], ['#2F6FE4', '#12306E', '#FFFFFF'], ['#F2B21B', '#7A5200', '#2A1A00'],
+    ['#1E9E57', '#0A4A27', '#FFFFFF'], ['#8250E0', '#3A1D78', '#FFFFFF'], ['#E2468F', '#701842', '#FFFFFF'],
+    ['#11A6A6', '#04484A', '#FFFFFF'], ['#F2701E', '#7A3002', '#FFFFFF'], ['#8DBE2D', '#3C5410', '#1B2600'],
+    ['#9C6234', '#4A2A12', '#FFFFFF'], ['#4CB9F0', '#0F4C70', '#04202E'], ['#E8E1D2', '#6E6656', '#2A241A']
+  ];
+  var MAX = 12, NAME = 14;
+  // How to play, on the TV, the first time a game is played tonight: this long for each step.
+  var TEACH_MS = 5200;
+  // A player whose phone has gone quiet gets played for after this long, so nobody waits forever.
+  var AWAY_MS = 9000;
+
+  var games = {}, shelf = [], data = {};
+  var s, version = 1, events = [];
+
+  function fresh() {
+    return {
+      phase: 'lobby', players: [], next: 1, game: 'eights', options: {}, g: null, seats: [],
+      lost: 0, paused: 0, step: 0, until: 0, result: null, tonight: {}, taught: {}, used: {}, notes: 1,
+      tv: false, hostKey: null
+    };
+  }
+  s = fresh();
+
+  function changed() { version++; }
+  function emit(e) { events.push(e); }
+  function tidy(t, n) { return String(t == null ? '' : t).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).trim(); }
+  function byId(id) { return s.players.find(function (p) { return p.id === id; }); }
+  function byKey(k) { return s.players.find(function (p) { return p.key === k; }); }
+  function no(why, extra) { var r = { ok: false, why: why || '' }; for (var k in extra || {}) r[k] = extra[k]; return r; }
+  var yes = { ok: true };
+
+  /// The game's own clock, which stands still while the room is paused.
+  function clock(now) { return (s.paused || now) - s.lost; }
+
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+
+  function optionsFor(id) {
+    var game = games[id], o = {}, mine = s.options[id] || {};
+    (game.options || []).forEach(function (x) { o[x.k] = x.values.indexOf(mine[x.k]) >= 0 ? mine[x.k] : x.v; });
+    return o;
+  }
+
+  /// Everything a game can reach. Built fresh for each call, so `now` is always current.
+  function context(now) {
+    var t = clock(now);
+    return {
+      now: t,
+      seats: s.seats,
+      opt: optionsFor(s.game),
+      data: data,
+      used: s.used[s.game] || (s.used[s.game] = []),
+      name: function (id) { var p = byId(id); return p ? p.name : 'Someone'; },
+      on: function (id) { var p = byId(id); return !!p && p.on; },
+      /// True once this player's phone has been gone long enough to play for them.
+      away: function (id) { var p = byId(id); return !p || (!p.on && t - (p.offAt || 0) > AWAY_MS); },
+      shuffle: shuffle,
+      rand: function (n) { return Math.floor(Math.random() * n); },
+      changed: changed,
+      sound: function (name, after) { emit({ sound: name, after: after || 0 }); },
+      say: function (line, after) { emit({ say: line, after: after || 0 }); },
+      cut: function () { emit({ cut: true }); },
+      buzz: function (id, kind) { var p = byId(id); if (p) p.buzz = { n: s.notes++, k: kind || 'turn' }; },
+      tell: function (id, text) { var p = byId(id); if (p) p.note = { n: s.notes++, text: text }; },
+      done: function (result) { finish(result, now); }
+    };
+  }
+
+  function finish(result, now) {
+    s.phase = 'over';
+    s.result = { winners: result.winners || [], scores: result.scores || null, line: result.line || '', team: result.team || null };
+    s.result.winners.forEach(function (id) { s.tonight[id] = (s.tonight[id] || 0) + 1; });
+    emit({ cut: true }); emit({ sound: 'win', after: 400 });
+    if (result.line) emit({ say: result.line, after: 900 });
+    changed();
+  }
+
+  function begin(now) {
+    var game = games[s.game];
+    s.seats = s.players.filter(function (p) { return p.seated !== false; }).map(function (p) { return p.id; });
+    s.result = null; s.paused = 0;
+    if (!s.taught[s.game] && game.teach && game.teach.length) {
+      s.phase = 'teach'; s.step = 0; s.until = clock(now) + TEACH_MS * game.teach.length;
+      emit({ cut: true }); emit({ sound: 'open' }); emit({ say: 'How to play ' + game.name + '.', after: 500 });
+    } else play(now);
+    changed();
+  }
+
+  function play(now) {
+    var game = games[s.game];
+    s.taught[s.game] = true;
+    s.phase = 'play'; s.until = 0;
+    emit({ cut: true });
+    s.g = game.start(context(now));
+    changed();
+  }
+
+  function tick(now) {
+    if (s.paused) return;
+    var t = clock(now);
+    if (s.phase === 'teach') {
+      var step = Math.min(games[s.game].teach.length - 1, Math.floor((t - (s.until - TEACH_MS * games[s.game].teach.length)) / TEACH_MS));
+      if (step !== s.step) { s.step = step; emit({ sound: 'tick' }); changed(); }
+      if (t >= s.until) play(now);
+      return;
+    }
+    if (s.phase === 'play' && s.g) games[s.game].tick(context(now), s.g);
+  }
+
+  // ---- What phones can do
+
+  function freeColor() { for (var c = 0; c < PAINT.length; c++) if (!s.players.some(function (p) { return p.color === c; })) return c; return 0; }
+  function nameTaken(n, me) { return s.players.some(function (p) { return p !== me && p.name.toLowerCase() === n.toLowerCase(); }); }
+
+  var DO = {
+    join: function (key, m, now) {
+      var name = tidy(m.name, NAME), me = byKey(key);
+      if (!name) return no('Type your name first.');
+      if (nameTaken(name, me)) return no('Someone already has that name.');
+      if (me) { me.name = name; changed(); return yes; }
+      if (s.players.length >= MAX) return no('The room is full. Twelve is the most.');
+      s.players.push({ id: 'p' + s.next++, key: key, name: name, color: freeColor(), on: true, host: key === s.hostKey });
+      emit({ sound: 'join' }); changed(); return yes;
+    },
+    color: function (key, m) {
+      var me = byKey(key), c = m.c | 0;
+      if (!me || c < 0 || c >= PAINT.length) return no();
+      if (s.players.some(function (p) { return p !== me && p.color === c; })) return no('That color is taken.');
+      me.color = c; changed(); return yes;
+    },
+    /// Someone lost their page (new browser, cleared history) and wants their seat back.
+    claim: function (key, m) {
+      var p = byId(m.id);
+      if (byKey(key)) return yes;
+      if (!p || p.on || p.host) return no('That seat is taken.');
+      p.key = key; p.on = true; changed(); return yes;
+    },
+    /// Sit this one out, or sit back in. Only between games.
+    sit: function (key, m) {
+      var me = byKey(key);
+      if (!me) return no();
+      if (s.phase !== 'lobby' && s.phase !== 'over') return no('Wait for this game to end.');
+      me.seated = m.out ? false : undefined; changed(); return yes;
+    },
+    leave: function (key) {
+      var me = byKey(key);
+      if (!me) return yes;
+      if (s.phase === 'play' && s.seats.indexOf(me.id) >= 0) return no('You\u2019re in this game. Ask the host to end it first.');
+      s.players = s.players.filter(function (p) { return p !== me; }); changed(); return yes;
+    }
+  };
+
+  var HOST = {
+    tv: function (m) { if (!!s.tv !== !!m.on) { s.tv = !!m.on; changed(); } return yes; },
+    hostKey: function (m) { s.hostKey = m.key; s.players.forEach(function (p) { p.host = p.key === m.key; }); return yes; },
+    /// Picks the game, and any of its options.
+    setup: function (m) {
+      if (s.phase === 'play' || s.phase === 'teach') return no('Finish this game first.');
+      if (m.game !== undefined) { if (!games[m.game]) return no(); s.game = m.game; if (s.phase === 'over') { s.phase = 'lobby'; s.result = null; } }
+      if (m.options && typeof m.options === 'object') {
+        var game = games[s.game], mine = s.options[s.game] || (s.options[s.game] = {});
+        (game.options || []).forEach(function (x) { if (x.values.indexOf(m.options[x.k]) >= 0) mine[x.k] = m.options[x.k]; });
+      }
+      changed(); return yes;
+    },
+    start: function (m, now) {
+      if (s.phase === 'play' || s.phase === 'teach') return no('A game is already going.');
+      var game = games[s.game], n = s.players.filter(function (p) { return p.seated !== false; }).length;
+      if (n < game.min) return no(game.name + ' needs at least ' + game.min + ' players.');
+      if (n > game.max) return no(game.name + ' takes ' + game.max + ' players at most.');
+      begin(now); return yes;
+    },
+    /// Teaches a game again, or skips the lesson.
+    teach: function (m, now) {
+      if (s.phase === 'teach') { play(now); return yes; }
+      if (s.phase === 'lobby' || s.phase === 'over') { s.taught[s.game] = false; return HOST.start(m, now); }
+      return no();
+    },
+    pause: function (m, now) {
+      if (s.phase !== 'play' && s.phase !== 'teach') return no();
+      if (s.paused) { s.lost += now - s.paused; s.paused = 0; } else s.paused = now;
+      changed(); return yes;
+    },
+    /// Moves on from whatever the game is waiting for, if it allows it.
+    skip: function (m, now) {
+      if (s.phase === 'teach') { play(now); return yes; }
+      var game = games[s.game];
+      if (s.phase !== 'play' || !game.skip) return no();
+      if (s.paused) HOST.pause(m, now);
+      game.skip(context(now), s.g); changed(); return yes;
+    },
+    /// Stops the game early. Nobody wins it.
+    end: function () {
+      if (s.phase !== 'play' && s.phase !== 'teach') return no();
+      emit({ cut: true }); s.phase = 'lobby'; s.g = null; s.paused = 0; s.result = null; changed(); return yes;
+    },
+    again: function (m, now) { if (s.phase !== 'over') return no(); return HOST.start(m, now); },
+    lobby: function () { if (s.phase !== 'over') return no(); s.phase = 'lobby'; s.g = null; s.result = null; changed(); return yes; },
+    remove: function (m) {
+      var p = byId(m.id);
+      if (!p) return yes;
+      if ((s.phase === 'play' || s.phase === 'teach') && s.seats.indexOf(p.id) >= 0) return no('They\u2019re in this game. End it first.');
+      s.players = s.players.filter(function (x) { return x !== p; }); changed(); return yes;
+    }
+  };
+
+  function handle(key, m, now) {
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string') return no();
+    if (key === 'host') return HOST.hasOwnProperty(m.t) ? HOST[m.t](m, now) : no();
+    if (DO.hasOwnProperty(m.t)) return DO[m.t](String(key), m, now);
+    var me = byKey(String(key));
+    if (!me || s.phase !== 'play' || !s.g || s.seats.indexOf(me.id) < 0) return no();
+    if (s.paused) return no('The game is paused.');
+    var game = games[s.game];
+    if (!game.act.hasOwnProperty(m.t)) return no();
+    var r = game.act[m.t](context(now), s.g, me.id, m) || yes;
+    changed();
+    return r;
+  }
+
+  function connected(key, on, now) {
+    var p = byKey(key);
+    if (p && p.on !== on) { p.on = on; if (!on) p.offAt = clock(now || Date.now()); changed(); }
+  }
+
+  // ---- What each screen shows
+
+  function view(key, now) {
+    var me = byKey(key), tv = key === 'tv', host = key === 'host', t = clock(now), game = games[s.game];
+    var o = {
+      v: version, phase: s.phase, paused: !!s.paused, game: s.game, tv: s.tv,
+      players: s.players.map(function (p) {
+        var r = { id: p.id, name: p.name, color: p.color, paint: PAINT[p.color], on: p.on, wins: s.tonight[p.id] || 0 };
+        if (p.seated === false) r.out = true;
+        if (host) r.host = !!p.host;
+        return r;
+      }),
+      seats: s.seats,
+      info: { id: game.id, name: game.name, kind: game.kind, min: game.min, max: game.max, tagline: game.tagline, teach: game.teach || [] }
+    };
+    if (s.phase === 'lobby' || s.phase === 'over' || host) {
+      o.options = optionsFor(s.game);
+      o.shelf = shelf.map(function (id) { var x = games[id]; return { id: id, name: x.name, kind: x.kind, min: x.min, max: x.max, tagline: x.tagline, minutes: x.minutes }; });
+    }
+    if (host) o.choices = (game.options || []).map(function (x) { return { k: x.k, label: x.label, values: x.values, names: x.names || x.values.map(String) }; });
+    if (s.phase === 'teach') { o.step = s.step; o.left = s.until - t; o.stepFor = TEACH_MS; }
+    if (s.phase === 'play' && s.g) {
+      var who = tv ? 'tv' : host ? 'host' : me && s.seats.indexOf(me.id) >= 0 ? me.id : 'watch';
+      o.g = game.view(context(now), s.g, who);
+      o.canSkip = !!(game.canSkip && game.canSkip(s.g));
+    }
+    if (s.phase === 'over') o.result = s.result;
+    if (tv || host) return o;
+
+    o.you = me ? me.id : null;
+    if (s.phase === 'lobby' || s.phase === 'over') o.colors = PAINT.map(function (c) { return c[0]; });
+    if (!me) o.seats_open = s.players.filter(function (p) { return !p.on && !p.host; }).map(function (p) { return p.id; });
+    if (me) {
+      o.note = me.note || null;
+      o.buzz = me.buzz || null;
+      o.playing = s.phase === 'play' && s.seats.indexOf(me.id) >= 0;
+    }
+    return o;
+  }
+
+  root.Ballyhoo = {
+    get version() { return version; },
+    /// Each game calls this once, in the order they should sit on the shelf.
+    add: function (game) { games[game.id] = game; if (shelf.indexOf(game.id) < 0) shelf.push(game.id); },
+    load: function (name, value) { data[name] = value; },
+    handle: handle, tick: tick, view: view, connected: connected,
+    events: function () { var e = events; events = []; return e; },
+    save: function () { var c = JSON.parse(JSON.stringify(s)); c.at = s.paused || Date.now(); return JSON.stringify(c); },
+    /// Puts a saved room back, paused, with nobody connected yet.
+    restore: function (text, now) {
+      var r = JSON.parse(text);
+      if (!r || !Array.isArray(r.players)) return false;
+      var at = r.at || now; delete r.at;
+      s = Object.assign(fresh(), r);
+      if (!games[s.game]) s.game = shelf[0];
+      if ((s.phase === 'play' && !s.g) || ((s.phase === 'play' || s.phase === 'teach') && !games[s.game])) s.phase = 'lobby';
+      // The game clock picks up where it stopped, and waits for the host to resume.
+      s.lost += now - at;
+      s.paused = s.phase === 'play' || s.phase === 'teach' ? now : 0;
+      s.players.forEach(function (p) { p.on = false; p.offAt = clock(now); });
+      changed(); return true;
+    },
+    reset: function () { var k = s.hostKey; s = fresh(); s.hostKey = k; events = []; changed(); },
+    games: function () { return shelf.slice(); },
+    paint: PAINT,
+    tidy: tidy
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
