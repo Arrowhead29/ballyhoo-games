@@ -134,7 +134,7 @@
   };
 
   Ballyhoo.add({
-    id: 'fictionary', name: 'Fictionary', kind: 'Writing', min: 3, max: 12, minutes: '15', late: 'word', tagline: 'Fake the meaning of a real, ridiculous word.',
+    id: 'fictionary', name: 'Fictionary', kind: 'Writing', min: 3, max: 12, minutes: '15', late: 'word', bots: true, tagline: 'Fake the meaning of a real, ridiculous word.',
     options: [
       { k: 'rounds', label: 'Words', values: [3, 5, 8], names: ['3 words', '5 words', '8 words'], v: 5 },
       { k: 'write', label: 'Writing time', values: [60, 90, 120], names: ['1 minute', '90 seconds', '2 minutes'], v: 90 }
@@ -175,6 +175,21 @@
         if (g.stage === 'vote') { o.me.vote = g.votes[who] != null ? g.votes[who] : null; o.me.own = g.cards.findIndex(function (k) { return k.by === who; }); }
       }
       return o;
+    },
+    /// A computer player writes a made-up definition in the dictionary's own voice, then guesses.
+    bot: function (c, g, id) {
+      if (g.stage === 'write' && !g.fakes[id] && c.now - g.since > 5000 && Math.random() < .25) {
+        var fakes = (c.data.fakes || {})[g.word.p] || (c.data.fakes || {}).noun || ['A kind of small bird.'];
+        var taken = Object.keys(g.fakes).map(function (k) { return g.fakes[k]; }), pick = fakes.filter(function (f) { return taken.indexOf(f) < 0; });
+        ACT.write(c, g, id, { text: (pick.length ? pick : fakes)[c.rand((pick.length ? pick : fakes).length)] });
+        return true;
+      }
+      if (g.stage === 'vote' && g.votes[id] == null && !g.knew[id] && c.now - g.since > 3000 && Math.random() < .3) {
+        var options = g.cards.map(function (k, i) { return i; }).filter(function (i) { return g.cards[i].by !== id; });
+        if (options.length) ACT.vote(c, g, id, { i: options[c.rand(options.length)] });
+        return true;
+      }
+      return false;
     },
     act: ACT
   });

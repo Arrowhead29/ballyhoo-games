@@ -19,6 +19,12 @@ body.liars{background:linear-gradient(180deg,#5A3820 0%,#3A2213 55%,#22130A 100%
 body.moonrise{background:linear-gradient(180deg,#050A1C 0%,#0B1638 60%,#13204D 100%)}
 body.fictionary{background:linear-gradient(180deg,#3E1626 0%,#2A0F1C 55%,#1A0911 100%)}
 body.oddone{background:linear-gradient(180deg,#16626A 0%,#0B3B41 55%,#052024 100%)}
+body.zingers{background:linear-gradient(180deg,#3B1754 0%,#230F3B 55%,#110720 100%)}
+.cpu{font-size:11px;font-weight:800;letter-spacing:.08em;padding:3px 6px;border-radius:6px;background:rgba(246,235,217,.16);color:rgba(246,235,217,.8)}
+.prompt{font:700 24px/1.2 Display,serif;font-variation-settings:"SOFT" 80}
+textarea.zing{width:100%;height:96px;border-radius:16px;background:#FBF5E8;color:#1E1812;padding:14px 16px;font:500 20px/1.3 Display,serif;resize:none}
+.side{border-radius:18px;background:#FBF5E8;color:#1E1812;padding:20px 18px;min-height:96px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 22px/1.25 Display,serif;font-variation-settings:"SOFT" 70;width:100%}
+.side.on{box-shadow:0 0 0 4px var(--gold),0 10px 26px rgba(242,178,27,.35)}
 .words{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .words>*{min-height:44px;border-radius:12px;background:rgba(246,235,217,.1);display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 10px;font:600 16px/1.15 Display,serif;font-variation-settings:"SOFT" 60}
 .words button.on{background:rgba(242,178,27,.3);box-shadow:inset 0 0 0 2px var(--gold)}
@@ -290,7 +296,7 @@ function joinView() {
 function roomView() {
   show('room');
   const my = me(), host = S.players.find(p => p.host), over = S.phase === 'over';
-  draw('room', [S.phase, S.game, my.name, my.color, my.out, S.players.map(p => [p.id, p.name, p.color, p.on, p.wins, p.out]), S.colors, S.result && S.result.winners, S.poll && [S.poll.id, S.poll.mine, S.poll.winner, S.poll.counts]], () => [
+  draw('room', [S.phase, S.game, my.name, my.color, my.out, S.players.map(p => [p.id, p.name, p.color, p.on, p.wins, p.out, p.bot]), S.colors, S.result && S.result.winners, S.poll && [S.poll.id, S.poll.mine, S.poll.winner, S.poll.counts]], () => [
     h('div.part', {},
       h('div.spread', {}, h('div.mark', {}, 'Ballyhoo'), h('div.chip', {}, av(my), my.name)),
       over ? h('div.box', {}, h('div.kick', {}, 'Game over'), h('div.title', { style: { marginTop: '6px' } }, winLine()), h('div.small', { style: { marginTop: '6px' } }, my.wins ? `You have ${my.wins} win${my.wins > 1 ? 's' : ''} tonight.` : 'No wins yet tonight.')) : null,
@@ -300,7 +306,7 @@ function roomView() {
       h('div.kick', {}, 'Your color'),
       h('div.row', { style: { flexWrap: 'wrap', gap: '10px' } }, S.colors.map((c, i) => { const taken = S.players.some(p => p.color === i && p !== my); return h('button.swatch' + (my.color === i ? '.on' : ''), { type: 'button', style: { background: c, opacity: taken ? .25 : 1 }, disabled: taken, 'aria-label': 'Color ' + (i + 1), on: () => act({ t: 'color', c: i }) }); })),
       h('div.kick', { style: { marginTop: '6px' } }, 'At the table'),
-      h('div.people', {}, S.players.map(p => h('div.chip', { style: { opacity: p.out ? .45 : p.on ? 1 : .55 } }, av(p), p.name, p.wins ? h('span', { style: { color: 'var(--gold)' } }, '\u2605' + p.wins) : null))),
+      h('div.people', {}, S.players.map(p => h('div.chip', { style: { opacity: p.out ? .45 : p.on ? 1 : .55 } }, av(p), p.name, p.bot ? h('span.cpu', {}, 'CPU') : null, p.wins ? h('span', { style: { color: 'var(--gold)' } }, '\u2605' + p.wins) : null))),
       h('button.btn.text', { type: 'button', on: () => act({ t: 'sit', out: !my.out }) }, my.out ? 'Sit back in' : 'Sit the next game out'))
   ]);
 }
@@ -317,7 +323,7 @@ let pickedGame = null;
 function hostRoom() {
   show('hostroom');
   const my = me(), sel = S.game, over = S.phase === 'over';
-  draw('hostroom', [S.phase, sel, S.options, S.tv, room.qr, room.address, !!my, S.players.map(p => [p.id, p.name, p.color, p.on, p.out, p.wins]), S.result && S.result.winners, S.poll && [S.poll.id, S.poll.counts, S.poll.winner, S.poll.mine]], () => [
+  draw('hostroom', [S.phase, sel, S.options, S.tv, room.qr, room.address, !!my, S.players.map(p => [p.id, p.name, p.color, p.on, p.out, p.wins, p.bot]), S.result && S.result.winners, S.poll && [S.poll.id, S.poll.counts, S.poll.winner, S.poll.mine]], () => [
     h('div.part', {},
       h('div.spread', {}, h('div.mark', {}, 'Ballyhoo'), app ? h('button', { type: 'button', 'aria-label': 'Settings', style: { width: '44px', height: '44px', borderRadius: '50%', background: 'rgba(246,235,217,.1)', display: 'flex', alignItems: 'center', justifyContent: 'center' }, on: () => app.postMessage({ t: 'settings' }) }, svg('0 0 24 24', '<circle cx="12" cy="12" r="3" fill="none" stroke="#F6EBD9" stroke-width="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" stroke="#F6EBD9" stroke-width="2" stroke-linecap="round"/>', 22)) : null),
       !S.tv ? h('div.box', { style: { background: 'rgba(242,178,27,.14)' } }, h('div', { style: { fontWeight: '800' } }, 'Put Ballyhoo on the TV'), h('div.small', { style: { marginTop: '4px' } }, 'Open Control Center, tap Screen Mirroring, and pick your TV.')) : null,
@@ -326,12 +332,14 @@ function hostRoom() {
         h('div', {}, h('div', { style: { fontWeight: '800' } }, 'Friends scan to join'), h('div.small', { style: { marginTop: '4px' } }, room.address ? 'Same Wi-Fi as this phone. Or go to ' + room.address : 'Join a Wi-Fi network to invite friends.'))),
       !my ? h('button.btn.line', { type: 'button', on: () => { hosting = false; render(); } }, 'Join as a player') : null,
       h('div.kick', {}, S.players.length ? `At the table (${S.players.filter(p => !p.out).length})` : 'Nobody’s joined yet'),
-      h('div.people', {}, S.players.map(p => h('div.chip', { style: { opacity: p.out ? .45 : p.on ? 1 : .55 } }, av(p), p.name, p.wins ? h('span', { style: { color: 'var(--gold)' } }, '\u2605' + p.wins) : null,
-        !p.on && !p.host ? h('button', { type: 'button', 'aria-label': 'Remove ' + p.name, style: { marginLeft: '4px', width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(246,235,217,.15)', fontWeight: '800' }, on: () => run({ t: 'remove', id: p.id }) }, '\u00d7') : null)))),
+      h('div.people', {}, S.players.map(p => h('div.chip', { style: { opacity: p.out ? .45 : p.on ? 1 : .55 } }, av(p), p.name, p.bot ? h('span.cpu', {}, 'CPU') : null, p.wins ? h('span', { style: { color: 'var(--gold)' } }, '\u2605' + p.wins) : null,
+        (p.bot || !p.on) && !p.host ? h('button', { type: 'button', 'aria-label': 'Remove ' + p.name, style: { marginLeft: '4px', width: '28px', height: '28px', borderRadius: '50%', background: 'rgba(246,235,217,.15)', fontWeight: '800' }, on: () => run({ t: 'remove', id: p.id }) }, '\u00d7') : null))),
+      h('button.btn.line', { type: 'button', disabled: S.players.length >= 12, on: () => run({ t: 'bot' }) }, '+ Add a computer player'),
+      S.players.some(p => p.bot) ? h('div.small', {}, 'Computer players join cards, dice, Fictionary and Zingers. They sit out games played in person.') : null),
     h('div.part', {},
       S.poll ? ballot() : null,
       h('div.kick', {}, 'Pick a game'),
-      h('div.grid2', {}, S.shelf.map(g => h('button.game' + (g.id === sel ? '.on' : ''), { type: 'button', on: () => run({ t: 'setup', game: g.id }) }, h('b', {}, g.name), h('span', {}, `${g.kind} \u00b7 ${g.min}\u2013${g.max} players`)))),
+      h('div.grid2', {}, S.shelf.map(g => h('button.game' + (g.id === sel ? '.on' : ''), { type: 'button', on: () => run({ t: 'setup', game: g.id }) }, h('b', {}, g.name), h('span', {}, `${g.kind} \u00b7 ${g.min}\u2013${g.max} players`), S.players.some(p => p.bot) && !g.bots ? h('span', {}, 'In person only') : null))),
       h('div.small', {}, S.info.tagline),
       S.choices.map(c => h('div.part', { style: { gap: '8px' } }, h('div.kick', {}, c.label), h('div.seg', {}, c.values.map((v, i) => h('button' + (S.options[c.k] === v ? '.on' : ''), { type: 'button', on: () => run({ t: 'setup', options: { [c.k]: v } }) }, c.names[i]))))),
       h('button.btn.go', { type: 'button', on: () => run({ t: over ? 'again' : 'start' }) }, (over && S.result ? 'Play ' : 'Start ') + S.info.name),
@@ -577,21 +585,23 @@ GAMES.oddone = {
     const g = S.g, m = g.me, st = g.stage, mine = st === 'clues' && g.speaker === S.you;
     if (this.built !== 'oddone') { this.built = 'oddone'; for (const k of ['oa', 'ob']) delete drawn[k]; $('play').replaceChildren(h('div.part', { id: 'oa' }), h('div.part', { id: 'ob' })); }
     const out = g.outsider ? P(g.outsider) : null;
-    const head = { deal: 'What’s the word?', clues: mine ? 'Your turn' : P(g.speaker || S.you).name + '’s clue', talk: 'Who doesn’t know?', vote: 'Who’s the odd one out?', reveal: 'The votes', guess: g.outsider === S.you ? 'One guess' : out && out.name + ' is guessing', result: 'Round ' + g.round, done: 'Round ' + g.round }[st];
-    const sub = { deal: 'Hold the card to see the secret word. One of you won’t get it.', clues: mine ? 'Say one word out loud that hints at the secret. Not too obvious!' : 'Listen closely.', talk: 'Talk it over. Tap Ready when you want to vote.', vote: 'Tap who you think doesn’t know the word.', reveal: 'Watch the TV.', guess: g.outsider === S.you ? 'Pick the word you think was the secret.' : 'Watch the TV.', result: '', done: '' }[st];
-    draw('oa', [st, g.round, g.category, mine, g.speaker, g.outsider], () => [h('div.spread.meta', {}, h('span', {}, `Odd One Out \u00b7 Round ${g.round} of ${g.rounds}`), h('span', { id: 'oclock', style: { color: 'var(--cream)' } })),
+    const A = g.act, odd = m && m.outsider;
+    const head = { deal: A ? 'Action round' : 'What’s the word?', count: 'Get ready…', show: A && A.cue, clues: mine ? 'Your turn' : P(g.speaker || S.you).name + '’s clue', talk: A ? 'Who was faking it?' : 'Who doesn’t know?', vote: 'Who’s the odd one out?', reveal: 'The votes', guess: g.outsider === S.you ? 'One guess' : out && out.name + ' is guessing', result: 'Round ' + g.round, done: 'Round ' + g.round }[st];
+    const sub = { deal: A ? 'Hold the card to see what to do. One of you won’t get the task. Wait for the TV to count.' : 'Hold the card to see the secret word. One of you won’t get it.', count: A && A.hint + ' Everyone at once, on the count.', show: 'Hold it. Look around the room.', clues: mine ? 'Say one word out loud that hints at the secret. Not too obvious!' : 'Listen closely.', talk: A ? 'Who was faking it? Talk it over. Tap Ready when you want to vote.' : 'Talk it over. Tap Ready when you want to vote.', vote: 'Tap who you think doesn’t know the word.', reveal: 'Watch the TV.', guess: g.outsider === S.you ? 'Pick the word you think was the secret.' : 'Watch the TV.', result: '', done: '' }[st];
+    draw('oa', [st, g.round, g.category, mine, g.speaker, g.outsider, !!A], () => [h('div.spread.meta', {}, h('span', {}, `Odd One Out \u00b7 Round ${g.round} of ${g.rounds}`), h('span', { id: 'oclock', style: { color: 'var(--cream)' } })),
       h('div.title' + (mine ? '.gold' : ''), {}, head), sub ? h('div.small', { style: { fontSize: '16px' } }, sub) : null,
       h('div.chip', { style: { alignSelf: 'flex-start' } }, h('span', { style: { padding: '0 6px', fontWeight: '800' } }, g.category)),
       st === 'deal' ? null : this.strip(g)]);
-    draw('ob', [st, m, g.words, mine, g.ready, g.voted, g.gained, g.scores[S.you]], () => {
-      const grid = h('div.words', {}, g.words.map(w => h('div', {}, w)));
+    draw('ob', [st, m, g.words, A, mine, g.ready, g.voted, g.gained, g.scores[S.you]], () => {
+      const grid = A ? (A.task ? h('div.box', {}, h('div.kick', {}, 'Everyone was told'), h('div.prompt', { style: { marginTop: '6px' } }, A.task), h('div.small', { style: { marginTop: '6px' } }, 'Except the odd one out.')) : null) : h('div.words', {}, g.words.map(w => h('div', {}, w)));
+      if (st === 'count' || st === 'show') return null;
       if (st === 'deal') return [this.bigBack(g), h('button.btn.go', { type: 'button', disabled: m.ready, on: () => act({ t: 'seen' }) }, m.ready ? 'Waiting for everyone…' : 'Got it')];
       if (st === 'clues') return [mine ? h('button.btn.go', { type: 'button', on: () => act({ t: 'said' }) }, 'Done, I said my word') : null, grid];
       if (st === 'talk') return [h('button.btn' + (m.ready ? '.go' : '.line'), { type: 'button', on: () => act({ t: 'ready' }) }, m.ready ? 'Ready to vote \u2713' : 'Ready to vote'), h('div.small', { style: { textAlign: 'center' } }, `${g.ready || 0} of ${g.seats.length} ready. Most of the room moves it to a vote.`), grid];
       if (st === 'vote') return [h('div.grid2', {}, g.seats.filter(id => id !== S.you).map(id => h('button.pick' + (m.vote === id ? '.on' : ''), { type: 'button', on: () => act({ t: 'vote', who: id }) }, av(P(id)), h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, P(id).name)))),
         h('div.small', { style: { textAlign: 'center' } }, m.vote ? 'You can change your vote until time’s up.' : `${g.voted || 0} of ${g.seats.length} have voted.`)];
       if (st === 'guess' && g.outsider === S.you) return h('div.words', {}, g.words.map((w, i) => h('button', { type: 'button', on: () => act({ t: 'guess', i }) }, w)));
-      if (st === 'result' || st === 'done') { const n = (g.gained || {})[S.you] || 0; return h('div.box', {}, h('div.kick', {}, 'This round'), h('div.title', { style: { fontSize: '30px', marginTop: '6px' } }, n ? `+${n} for you` : 'No points this round'), h('div.small', { style: { marginTop: '6px' } }, `The word was ${g.words[g.secret]}. You have ${g.scores[S.you] || 0} points.`)); }
+      if (st === 'result' || st === 'done') { const n = (g.gained || {})[S.you] || 0; return h('div.box', {}, h('div.kick', {}, 'This round'), h('div.title', { style: { fontSize: '30px', marginTop: '6px' } }, n ? `+${n} for you` : 'No points this round'), h('div.small', { style: { marginTop: '6px' } }, `${A ? 'The task was: ' + A.task : 'The word was ' + g.words[g.secret] + '.'} You have ${g.scores[S.you] || 0} points.`)); }
       return grid;
     });
     this.tick();
@@ -600,21 +610,22 @@ GAMES.oddone = {
   card(g) {
     const m = g.me, odd = m.outsider;
     return h('div.rolecard', {}, h('div.emblem', {}, svg('0 0 24 24', '<circle cx="9" cy="12" r="4" fill="none" stroke="#F6EBD9" stroke-width="2"/><path d="M13 12h8M18 12v3M21 12v2" stroke="#F2B21B" stroke-width="2" stroke-linecap="round"/>', 58)),
-      h('div.kick', { style: { color: '#6E6656' } }, odd ? 'You are the' : 'The secret word is'), h('div.d', { style: { fontSize: odd ? '48px' : '52px', lineHeight: '1.05', marginTop: '-4px', overflowWrap: 'anywhere' } }, odd ? 'Odd one out' : g.words[m.secret]),
-      h('div', { style: { fontSize: '16px', lineHeight: '1.4', color: '#3A332A' } }, odd ? 'You don’t know the word. Listen, blend in, and if you’re caught, guess it.' : 'Hint at it without giving it away to the odd one out.'),
-      h('div.small', { style: { color: '#6E6656' } }, 'Category: ' + g.category));
+      h('div.kick', { style: { color: '#6E6656' } }, odd ? 'You are the' : g.act ? 'Your task' : 'The secret word is'),
+      h('div.d', { style: { fontSize: odd ? '48px' : g.act ? '30px' : '52px', lineHeight: g.act && !odd ? '1.2' : '1.05', marginTop: '-4px', overflowWrap: 'anywhere' } }, odd ? 'Odd one out' : g.act ? m.task : g.words[m.secret]),
+      h('div', { style: { fontSize: '16px', lineHeight: '1.4', color: '#3A332A' } }, g.act ? (odd ? 'Everyone else got a task. On the count, copy what they do.' : 'Do it on the count. The odd one out will try to copy you.') : odd ? 'You don’t know the word. Listen, blend in, and if you’re caught, guess it.' : 'Hint at it without giving it away to the odd one out.'),
+      h('div.small', { style: { color: '#6E6656' } }, (g.act ? 'Action: ' : 'Category: ') + g.category));
   },
   open(g) { const pop = $('rolepop'); pop.replaceChildren(this.card(g)); pop.hidden = false; buzz('tick'); },
   close() { $('rolepop').hidden = true; },
   strip(g) {
     const e = h('button.box.row', { type: 'button', style: { gap: '14px', textAlign: 'left', width: '100%', touchAction: 'none' } },
       h('div', { style: { width: '54px', height: '74px', flex: 'none', borderRadius: '10px', background: 'radial-gradient(circle at 50% 42%,rgba(242,178,27,.22),transparent 60%),#0B3B41', boxShadow: 'inset 0 0 0 3px #0B3B41,inset 0 0 0 4px rgba(242,178,27,.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', font: '800 30px/1 Display,serif', color: 'var(--gold)' } }, '?'),
-      h('div', {}, h('div', { style: { fontWeight: '800' } }, 'Your card'), h('div.small', {}, 'Hold to see the secret word.')));
+      h('div', {}, h('div', { style: { fontWeight: '800' } }, 'Your card'), h('div.small', {}, g.act ? 'Hold to see your task.' : 'Hold to see the secret word.')));
     peek(e, () => this.open(S.g), () => this.close());
     return e;
   },
   bigBack(g) {
-    const e = h('div.roleback', { style: { height: '340px', background: 'radial-gradient(circle at 50% 42%,rgba(242,178,27,.22),transparent 60%),#0B3B41', boxShadow: 'inset 0 0 0 6px #0B3B41,inset 0 0 0 8px rgba(242,178,27,.7),0 24px 50px rgba(0,0,0,.5)' } }, h('div.d', { style: { fontSize: '96px', color: 'var(--gold)' } }, '?'), press('Hold to see the word'));
+    const e = h('div.roleback', { style: { height: '340px', background: 'radial-gradient(circle at 50% 42%,rgba(242,178,27,.22),transparent 60%),#0B3B41', boxShadow: 'inset 0 0 0 6px #0B3B41,inset 0 0 0 8px rgba(242,178,27,.7),0 24px 50px rgba(0,0,0,.5)' } }, h('div.d', { style: { fontSize: '96px', color: 'var(--gold)' } }, '?'), press(g.act ? 'Hold to see the task' : 'Hold to see the word'));
     e.querySelector('.press').style.position = 'static'; e.querySelector('.press').style.transform = 'none';
     peek(e, () => this.open(S.g), () => this.close());
     return e;
@@ -656,6 +667,47 @@ GAMES.fictionary = {
     this.tick();
   },
   tick() { const e = $('fclock'); if (e && S.g && (S.g.stage === 'write' || S.g.stage === 'vote')) e.textContent = clock(left(S.g.left)); else if (e) e.textContent = ''; }
+};
+
+// Zingers: write two answers, then vote on everyone else's matchups.
+GAMES.zingers = {
+  built: '', editing: {},
+  render() {
+    const g = S.g, m = g.me || {}, st = g.stage, x = g.match;
+    if (this.built !== 'zingers') { this.built = 'zingers'; this.editing = {}; for (const k of ['za', 'zb']) delete drawn[k]; $('play').replaceChildren(h('div.part', { id: 'za' }), h('div.part', { id: 'zb' })); }
+    const fin = g.round > g.rounds, done = st === 'write' ? (m.prompts || []).every(p => p.answer) : st === 'final' ? !!m.answer : false;
+    const head = { write: done ? 'Sent!' : 'Write your answers', vote: m.author ? 'You’re up!' : 'Which is funnier?', result: 'The votes are in', scores: 'Scores', final: done ? 'Sent!' : 'The final round', finalvote: 'Vote for your favorite', finalshow: 'The final votes' }[st] || '';
+    const sub = { write: done ? 'Wait for the others. You can still change an answer.' : 'Each prompt goes to you and one other player. Funny beats true.', vote: m.author ? 'One of these is yours. Sit back and enjoy it.' : 'Tap the answer you like more.', result: 'Watch the TV.', scores: 'Watch the TV.', final: done ? 'Wait for the others.' : 'Everyone answers this one.', finalvote: 'Each vote is worth 500.', finalshow: 'Watch the TV.' }[st] || '';
+    draw('za', [st, g.round, head, sub], () => [h('div.spread.meta', {}, h('span', {}, `Zingers \u00b7 ${fin ? 'Final round' : `Round ${g.round} of ${g.rounds}`}`), h('span', { id: 'zclock', style: { color: 'var(--cream)' } })),
+      h('div.title', {}, head), h('div.small', { style: { fontSize: '16px' } }, sub)]);
+    if (st !== 'write' && st !== 'final') this.editing = {};
+    draw('zb', [st, g.round, g.m, m.prompts, m.answer, m.vote, m.author, m.gained, x && x.prompt, g.cards, m.own, this.editing, st === 'scores' ? g.scores : null], () => {
+      if (st === 'write') return (m.prompts || []).map(p => this.writer(p.k, p.prompt, p.answer, g.round));
+      if (st === 'final') return this.writer('final', g.prompt, m.answer, 'final');
+      if (st === 'vote') return [h('div.prompt', {}, x.prompt), ['a', 'b'].map(k => h('button.side' + (m.vote === k ? '.on' : ''), { type: 'button', disabled: m.author, on: () => act({ t: 'vote', side: k }) }, x[k])),
+        h('div.small', { style: { textAlign: 'center' } }, m.author ? '' : m.vote ? 'You can change your vote until time’s up.' : '')];
+      if (st === 'result') return h('div.box', {}, h('div.kick', {}, x.prompt), h('div.title', { style: { fontSize: '30px', marginTop: '6px' } }, m.author ? (m.gained ? `+${m.gained} for you` : 'No points this time') : x.jinx ? 'Jinx!' : 'Watch the TV'), h('div.small', { style: { marginTop: '6px' } }, `You have ${g.scores[S.you] || 0} points.`));
+      if (st === 'finalvote') return [h('div.prompt', {}, g.prompt), h('div.part', { style: { gap: '9px' } }, g.cards.map((t, i) => { const own = i === m.own; return h('button.defn' + (own ? '.mine' : '') + (m.vote === i ? '.on' : ''), { type: 'button', disabled: own, on: () => act({ t: 'vote', i }) }, h('b', {}, String(i + 1)), h('span', { style: { flex: 1 } }, t), own ? h('span', { style: { font: '800 12px/1 Text,sans-serif', letterSpacing: '.06em', textTransform: 'uppercase', padding: '5px 8px', borderRadius: '8px', background: 'rgba(21,16,13,.1)' } }, 'Yours') : null); }))];
+      return h('div.box', {}, h('div.kick', {}, 'Your score'), h('div.title', { style: { fontSize: '34px', marginTop: '6px' } }, String(g.scores[S.you] || 0)));
+    });
+    this.tick();
+  },
+  /// One prompt and its answer box. A draft survives a redraw, so nothing typed is ever lost.
+  writer(k, prompt, answer, round) {
+    const id = 'bh-zing-' + round + '-' + prompt;
+    if (answer && !this.editing[k]) return h('div.box.part', { style: { gap: '10px' } }, h('div.prompt', {}, prompt), h('div.defn', {}, h('span', { style: { flex: 1 } }, answer)), h('button.btn.text', { type: 'button', on: () => { this.editing[k] = true; this.render(); } }, 'Change it'));
+    const t = h('textarea.zing', { maxlength: '80', 'aria-label': 'Your answer', placeholder: 'Your answer', autocapitalize: 'sentences', enterkeyhint: 'send' });
+    t.value = store.get(id) || answer || '';
+    const count = h('span.meta', {}, t.value.length + ' / 80');
+    t.addEventListener('input', () => { count.textContent = t.value.length + ' / 80'; store.set(id, t.value); });
+    const sendIt = async () => { if (!t.value.trim()) return t.focus(); const r = await act(k === 'final' ? { t: 'answer', text: t.value } : { t: 'answer', k, text: t.value }); if (r.ok) { delete this.editing[k]; t.blur(); this.render(); } };
+    t.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendIt(); } });
+    const idea = async () => { const r = await act({ t: 'suggest' }); if (r.ok && r.text) { t.value = r.text; store.set(id, t.value); count.textContent = t.value.length + ' / 80'; } };
+    return h('div.box.part', { style: { gap: '10px' } }, h('div.prompt', {}, prompt), t,
+      h('div.spread', {}, h('button.btn.text', { type: 'button', style: { width: 'auto', padding: '0 4px' }, on: idea }, 'Stuck? Get an idea'), count),
+      h('button.btn.go', { type: 'button', on: sendIt }, answer ? 'Update it' : 'Send it'));
+  },
+  tick() { const e = $('zclock'); if (e && S.g) e.textContent = ['write', 'vote', 'final', 'finalvote'].includes(S.g.stage) ? clock(left(S.g.left)) : ''; }
 };
 
 setInterval(() => { if (!S || S.phase !== 'play' || !S.playing) return; const gm = GAMES[S.game]; if (gm && gm.tick) gm.tick(); }, 500);

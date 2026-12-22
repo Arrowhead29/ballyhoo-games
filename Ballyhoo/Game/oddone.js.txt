@@ -4,12 +4,34 @@
 // know it. A caught odd one out gets one guess at the word to steal the round.
 // Scoring: +1 for each vote on the odd one out, +3 to the odd one out for getting away with it,
 // +2 to the odd one out for being caught but guessing the word.
-// The categories in oddone.json are our own.
+// Action rounds work the same way with a task instead of a word: raise your hand if, point at
+// whoever, hold up fingers, make a face. Everyone does it at once on the count, and the odd one
+// out, who only knows the kind of task, has to copy the room. The tasks there are no guess.
+// The categories in oddone.json and the tasks in oddtasks.json are our own.
 (function () {
   'use strict';
   var DEAL_MS = 15000, CLUE_MS = 20000, VOTE_MS = 45000, GUESS_MS = 30000, RESULT_MS = 8000, EARLY_MS = 1200, PAUSE_MS = 1500;
   // The reveal: each vote shows in turn, then who the odd one out was.
   var VOTE_SHOW_MS = 700, VERDICT_MS = 4500;
+  // Action rounds: a count of three, then everyone holds the pose.
+  var COUNT_MS = 3600, HOLD_MS = 6500;
+  var KINDS = {
+    hands: { label: 'Hands up', cue: 'Hands up!', hint: 'Raise your hand, or don\u2019t.' },
+    point: { label: 'Point', cue: 'Point!', hint: 'Point at one person.' },
+    number: { label: 'Fingers', cue: 'Fingers up!', hint: 'Hold up zero to five fingers.' },
+    face: { label: 'Make a face', cue: 'Make the face!', hint: 'Make a face and hold it.' }
+  };
+
+  function pickTask(c, g) {
+    var all = c.data.oddtasks || {}, kinds = Object.keys(KINDS).filter(function (k) { return (all[k] || []).length && k !== g.lastKind; });
+    if (!kinds.length) kinds = Object.keys(KINDS).filter(function (k) { return (all[k] || []).length; });
+    var kind = kinds[c.rand(kinds.length)], list = all[kind], fresh = list.filter(function (t) { return c.used.indexOf(t) < 0 && g.had.indexOf(t) < 0; });
+    if (!fresh.length) fresh = list;
+    var task = fresh[c.rand(fresh.length)];
+    c.used.push(task); g.had.push(task); g.lastKind = kind;
+    return { kind: kind, task: task };
+  }
+  function acting(g) { return g.play === 'acts' || (g.play === 'mix' && g.round % 2 === 0); }
 
   function pickCategory(c, g) {
     var all = c.data.oddone || [], fresh = all.filter(function (x) { return c.used.indexOf(x.name) < 0 && g.had.indexOf(x.name) < 0; });
@@ -23,8 +45,13 @@
   function round(c, g) {
     g.round++;
     c.latecomers().forEach(function (id) { g.seats.push(id); g.scores[id] = 0; });
-    var cat = pickCategory(c, g);
-    g.category = cat.name; g.words = c.shuffle(cat.words.slice()).slice(0, 16); g.secret = c.rand(g.words.length);
+    if (acting(g) && c.data.oddtasks) {
+      g.act = pickTask(c, g);
+      g.category = KINDS[g.act.kind].label; g.words = null; g.secret = null;
+    } else {
+      var cat = pickCategory(c, g);
+      g.act = null; g.category = cat.name; g.words = c.shuffle(cat.words.slice()).slice(0, 16); g.secret = c.rand(g.words.length);
+    }
     // Nobody is the odd one out twice running if it can be helped.
     var pool = g.seats.filter(function (id) { return c.on(id) && id !== g.outsider; });
     if (!pool.length) pool = g.seats.slice();
@@ -35,7 +62,25 @@
     g.stage = 'deal'; g.until = c.now + DEAL_MS; g.clue = -1;
     g.move = { n: ++g.moves, kind: 'deal' };
     c.cut(); c.sound('deal');
-    c.say('Round ' + g.round + '. The category is ' + g.category + '. Hold your phone to see the word.', 400);
+    if (g.act) c.say('Round ' + g.round + ' is an action round: ' + g.category + '. Hold your phone to see what to do, and wait for the count.', 400);
+    else c.say('Round ' + g.round + '. The category is ' + g.category + '. Hold your phone to see the word.', 400);
+    c.changed();
+  }
+
+  function count(c, g) {
+    g.stage = 'count'; g.since = c.now; g.until = c.now + COUNT_MS;
+    g.move = { n: ++g.moves, kind: 'count' };
+    c.cut();
+    c.say('Three. Two. One.', 0);
+    [0, 1200, 2400].forEach(function (t) { c.sound('tick', t); });
+    c.changed();
+  }
+  function hold(c, g) {
+    g.stage = 'show'; g.since = c.now; g.until = c.now + HOLD_MS;
+    g.move = { n: ++g.moves, kind: 'show' };
+    c.sound('gong');
+    c.say(KINDS[g.act.kind].cue + ' Hold it. Look around.', 0);
+    g.seats.forEach(function (id) { c.buzz(id, 'play'); });
     c.changed();
   }
 
@@ -53,7 +98,7 @@
   function talk(c, g) {
     g.stage = 'talk'; g.until = c.now + g.talk * 1000; g.ready = {};
     g.move = { n: ++g.moves, kind: 'talk' };
-    c.say('Who doesn\u2019t know the word? Talk it over.', 200);
+    c.say(g.act ? 'Here\u2019s what everyone was told. Who was faking it? Talk it over.' : 'Who doesn\u2019t know the word? Talk it over.', 200);
     c.changed();
   }
 
@@ -99,11 +144,12 @@
 
   function result(c, g) {
     if (!g.caught) gain(g, g.outsider, 3);
-    else if (g.guess === g.secret) gain(g, g.outsider, 2);
+    else if (!g.act && g.guess === g.secret) gain(g, g.outsider, 2);
     g.stage = 'result'; g.until = c.now + RESULT_MS;
     g.move = { n: ++g.moves, kind: 'result' };
-    var word = g.words[g.secret];
-    if (g.caught && g.guess === g.secret) { c.sound('real'); c.say('Got it! The word was ' + word + '.', 200); }
+    var word = g.act ? '' : g.words[g.secret];
+    if (g.act) { if (g.caught) c.sound('lose'); }
+    else if (g.caught && g.guess === g.secret) { c.sound('real'); c.say('Got it! The word was ' + word + '.', 200); }
     else if (g.caught) { c.sound('lose'); c.say(g.guess == null ? 'No guess. The word was ' + word + '.' : 'Not quite. The word was ' + word + '.', 200); }
     else c.say('The word was ' + word + '.', 200);
     c.sound('scores', 1500);
@@ -145,7 +191,7 @@
       return { ok: true };
     },
     guess: function (c, g, id, m) {
-      if (g.stage !== 'guess' || id !== g.outsider) return { ok: false, why: '' };
+      if (g.stage !== 'guess' || id !== g.outsider || !g.words) return { ok: false, why: '' };
       var i = m.i | 0;
       if (i < 0 || i >= g.words.length) return { ok: false, why: '' };
       g.guess = i;
@@ -159,17 +205,19 @@
     tagline: 'Everyone knows the secret word but one. Can you spot who\u2019s bluffing?',
     options: [
       { k: 'rounds', label: 'Rounds', values: [3, 5, 8], names: ['3 rounds', '5 rounds', '8 rounds'], v: 5 },
-      { k: 'talk', label: 'Talking time', values: [30, 60, 90], names: ['30 seconds', '1 minute', '90 seconds'], v: 60 }
+      { k: 'talk', label: 'Talking time', values: [30, 60, 90], names: ['30 seconds', '1 minute', '90 seconds'], v: 60 },
+      { k: 'play', label: 'Rounds of', values: ['mix', 'words', 'acts'], names: ['Words and actions', 'Words only', 'Actions only'], v: 'mix' }
     ],
     teach: [
       'The TV shows a category and sixteen words. One of them is the secret word.',
       'Hold your phone to see it. One of you is the odd one out and won\u2019t know it.',
       'Going around the room, everyone says one word out loud that hints at the secret. Not too obvious!',
       'Then vote for who doesn\u2019t know the word. Get away with it for 3 points.',
-      'Caught? You get one guess at the word. Get it right and you still score.'
+      'Caught? You get one guess at the word. Get it right and you still score.',
+      'Some rounds are actions: hands up, point, fingers or a face, all at once on the count. The odd one out has to copy everyone else.'
     ],
     start: function (c) {
-      var g = { seats: c.seats.slice(), round: 0, rounds: c.opt.rounds, talk: c.opt.talk, scores: {}, moves: 0, had: [], outsider: null };
+      var g = { seats: c.seats.slice(), round: 0, rounds: c.opt.rounds, talk: c.opt.talk, play: c.opt.play || 'mix', scores: {}, moves: 0, had: [], outsider: null, act: null };
       g.seats.forEach(function (id) { g.scores[id] = 0; });
       round(c, g);
       return g;
@@ -178,11 +226,13 @@
       // A speaker whose phone is gone gets skipped, so the round keeps moving.
       if (g.stage === 'clues' && c.away(g.order[g.clue]) && c.now - g.since > PAUSE_MS) return nextClue(c, g);
       if (c.now < g.until) return;
-      if (g.stage === 'deal') return nextClue(c, g);
+      if (g.stage === 'deal') return g.act ? count(c, g) : nextClue(c, g);
+      if (g.stage === 'count') return hold(c, g);
+      if (g.stage === 'show') return talk(c, g);
       if (g.stage === 'clues') return nextClue(c, g);
       if (g.stage === 'talk') return vote(c, g);
       if (g.stage === 'vote') return reveal(c, g);
-      if (g.stage === 'reveal') return g.caught ? guess(c, g) : result(c, g);
+      if (g.stage === 'reveal') return g.caught && !g.act ? guess(c, g) : result(c, g);
       if (g.stage === 'guess') return result(c, g);
       if (g.stage === 'result') return g.round >= g.rounds ? finish(c, g) : round(c, g);
     },
@@ -197,13 +247,19 @@
         stage: g.stage, round: g.round, rounds: g.rounds, category: g.category, words: g.words, order: g.order,
         speaker: g.stage === 'clues' ? g.order[g.clue] : null, clue: g.clue, left: g.until - c.now, scores: g.scores, seats: g.seats, move: g.move, talk: g.talk
       };
+      // An action round says its kind to everyone, and the task itself only once everyone has done it.
+      if (g.act) {
+        o.act = { kind: g.act.kind, label: KINDS[g.act.kind].label, cue: KINDS[g.act.kind].cue, hint: KINDS[g.act.kind].hint };
+        if (['talk', 'vote', 'reveal', 'result', 'done'].indexOf(g.stage) >= 0) o.act.task = g.act.task;
+        if (g.stage === 'count') o.gone = c.now - g.since;
+      }
       if (g.stage === 'deal' || g.stage === 'talk') o.ready = Object.keys(g.ready).filter(function (id) { return g.ready[id]; }).length;
       if (g.stage === 'vote') o.voted = Object.keys(g.votes).length;
       if (['reveal', 'guess', 'result', 'done'].indexOf(g.stage) >= 0) { o.votes = g.votes; o.voters = g.voters; o.outsider = g.outsider; o.caught = g.caught; o.showEach = VOTE_SHOW_MS; o.total = g.total; }
       if (g.stage === 'result' || g.stage === 'done') { o.secret = g.secret; o.guess = g.guess; o.gained = g.gained; }
       if (g.scores[who] != null) {
         o.me = { outsider: who === g.outsider, ready: !!g.ready[who], vote: g.votes[who] || null };
-        if (who !== g.outsider) o.me.secret = g.secret;
+        if (who !== g.outsider) { o.me.secret = g.secret; if (g.act) o.me.task = g.act.task; }
       }
       return o;
     },

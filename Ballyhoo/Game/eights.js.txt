@@ -139,7 +139,7 @@
   };
 
   Ballyhoo.add({
-    id: 'eights', name: 'Crazy Eights', kind: 'Cards', min: 2, max: 8, minutes: '10', late: 'hand', tagline: 'Match the suit or the number. Eights are wild.',
+    id: 'eights', name: 'Crazy Eights', kind: 'Cards', min: 2, max: 8, minutes: '10', late: 'hand', bots: true, tagline: 'Match the suit or the number. Eights are wild.',
     options: [{ k: 'hands', label: 'Hands', values: [1, 3, 5], names: ['One hand', '3 hands', '5 hands'], v: 1 }],
     teach: [
       'Match the card on the table by number or by suit.',
@@ -179,6 +179,11 @@
         if (g.stage === 'play' && current(g) === who) o.fits = o.mine.filter(function (n) { return legal(g, n); });
       }
       return o;
+    },
+    /// A computer player goes the same way as someone whose phone is away.
+    bot: function (c, g, id) {
+      if (g.stage !== 'play' || current(g) !== id || c.now - g.since < 700) return false;
+      autoplay(c, g, id); return true;
     },
     act: ACT,
     said: said

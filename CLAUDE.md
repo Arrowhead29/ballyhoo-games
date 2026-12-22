@@ -15,8 +15,10 @@ Native Swift (SwiftUI, with UIKit where it's needed), iOS 17 and later, no third
   - `TVDisplay.swift`: `TVDisplay.shared.show { … }` puts any view on a connected TV.
 - `Ballyhoo/Game/`: the rules, in plain JavaScript with no idea about screens or networks. The app runs them with JavaScriptCore and `Tools/` runs them with Node, so whole games can be tested without a Mac. They're `.txt` because Xcode may leave `.js` files out of the app.
   - `room.js.txt` is the room: joining, seats, colors, which game is up, the room's vote on the next game, teaching, pausing, tonight's wins, and the clock every game runs on. Each game adds itself with `Ballyhoo.add()`.
-  - `eights.js.txt`, `liars.js.txt`, `moonrise.js.txt`, `fictionary.js.txt`, `oddone.js.txt`: one game each. A game has `start`, `tick`, `view`, `act` and optionally `skip`, `options`, `teach` and `late`.
-  - `oddone.json`: Odd One Out's 36 categories of 16 words each. Our own lists, with no brand names.
+  - `eights.js.txt`, `liars.js.txt`, `moonrise.js.txt`, `fictionary.js.txt`, `oddone.js.txt`, `zingers.js.txt`: one game each. A game has `start`, `tick`, `view`, `act` and optionally `skip`, `options`, `teach`, `late`, and `bots: true` with a `bot(c, g, id)` that makes one move for a computer player.
+  - `oddone.json`: Odd One Out's 36 categories of 16 words each. `oddtasks.json`: its action rounds' tasks (hands up, point, fingers, faces). Our own lists, with no brand names.
+  - `zingers.json`: Zingers' prompts, and the ready-made answers computer players use and "Stuck? Get an idea" hands out. `fakes.json`: made-up definitions in an old dictionary's voice, by part of speech, for computer players in Fictionary. All our own.
+  - A new script or data file goes in `Rules.scripts` or `Rules.data`, `Tools/dev.mjs`, `Tools/sim.mjs` and the file check in `ios.yml`.
   - `words.json`: Fictionary's 304 words and their real definitions, from Webster's Revised Unabridged Dictionary (1913), which is in the public domain. They're the dictionary's own words, cut to the first sense, with the transcription's typos fixed.
   - `Rules.swift` runs the rules, `WebServer.swift` is the Wi-Fi server (Draft Night's, unchanged), and `GameHost.swift` ties the two together. None of them know about the app, so `Tools/hosttest` can run them on a Mac.
   - `Show.swift` adds everything else: the TV, sound, QR code, saving. `Pages.swift` hosts the two web pages the app shows itself.
@@ -35,7 +37,7 @@ An app that talks to other devices on the Wi-Fi needs `NSLocalNetworkUsageDescri
 - **Play feels physical.** Hold the screen to see your cards, slide to pick one, flick it up to play it on the TV. Hold the cup to peek at your dice. Hold the card to see your role.
 - **The app does the work:** shuffles, deals, enforces the rules, keeps score and teaches each game the first time it comes up that night.
 - **Only classic games nobody owns, or our own originals.** No names or art from Uno, Catan, Jackbox, Balderdash, Ultimate Werewolf or any other brand. Moonrise is our own take on Werewolf, set in the village of Brambleby.
-- His group is adults who already play Werewolf or Mafia and word or drawing games. So far: Crazy Eights, Liar's Dice, Moonrise, Fictionary and Odd One Out. Later: Spades, Euchre, Hearts, dominoes, and more party games in the same vein.
+- His group is adults who already play Werewolf or Mafia and word or drawing games. So far: Crazy Eights, Liar's Dice, Moonrise, Fictionary, Odd One Out and Zingers. Later: Spades, Euchre, Hearts, dominoes, and maybe our own takes on a percentage-guessing game (polling the room, not survey data) and a headline game where your answers end up in fake posts.
 - Premium and clean, like a game you'd pay for, with lively, playful energy. Cards and tables must look great on a big TV. The mockups he approved are the reference: https://claude.ai/artifact/RJ6MYq4giw67BptwEDbvJ6
 
 ## How a night works
@@ -43,7 +45,8 @@ An app that talks to other devices on the Wi-Fi needs `NSLocalNetworkUsageDescri
 - The host opens Ballyhoo and mirrors to the TV. Friends scan the QR code, type a name and pick a color. The host plays from their own phone too, or taps "Just run the table".
 - The host picks a game and its options, or puts every game that fits the crowd to a **room vote** (`poll`). The first time a game comes up that night, the TV and phones teach it in a few steps (`teach`), and the host can skip that.
 - After a game, everyone's **wins tonight** carry over, and the host taps Play again or picks another. Same seats, nobody scans again.
-- **Latecomers** can scan any time. Crazy Eights deals them in at the next hand, Fictionary at the next word and Odd One Out at the next round (`late` and `c.latecomers()`). Liar's Dice and Moonrise wait for the next game.
+- **Computer players** (`bot` in the room): the host adds them between games, for testing alone or filling out a small table. They play Crazy Eights, Liar's Dice, Fictionary and Zingers, at a human pace (`bots()` in the room). Moonrise and Odd One Out are played out loud in person, so they sit those out, and a game won't start if that leaves too few people. Computer players never count as away, can't be claimed, and vote nowhere but in their game.
+- **Latecomers** can scan any time. Crazy Eights deals them in at the next hand, Fictionary at the next word, and Odd One Out and Zingers at the next round (`late` and `c.latecomers()`). Liar's Dice and Moonrise wait for the next game.
 - **A phone that goes away** gets a "Phone away" badge. After `AWAY_MS` on its turn, the game makes a safe move for it, so nobody waits. Someone on a new browser taps their name to take their seat back, but only once the old page is gone.
 - **The game clock stands still while paused** (`clock()` in the room). If iOS closes the app, it opens where it was, paused.
 
@@ -55,6 +58,8 @@ An app that talks to other devices on the Wi-Fi needs `NSLocalNetworkUsageDescri
 - **Fictionary:** a real, ridiculous word; everyone writes a fake definition; the real one is mixed in; everyone votes. Finding the real one scores 2, and each vote your fake gets scores 1. Someone who knows the word can swap it, twice a round. Every definition is tidied the same way (capital, closing period) so nothing gives the real one away.
 
 - **Odd One Out:** the TV shows a category and 16 words. Everyone's phone has the secret word except one player's. Going around the room, each player says one hinting word out loud and taps Done. Then everyone talks it over and votes. Each vote on the odd one out scores 1. The odd one out scores 3 for getting away with it, or 2 for being caught but guessing the word. 5 rounds by default, and nobody is the odd one out twice running.
+  - **Action rounds** (`play`: words and actions by default, which alternates, or words only, or actions only): everyone's card has a task (raise your hand if, point at whoever, hold up fingers, make a face) except the odd one out's, who only knows the kind. The TV counts three and everyone does it at once, then the TV shows the task and the room talks and votes. No guess at the end. The task never shows on the TV or the odd one out's phone before the count is done.
+- **Zingers:** our own take on head-to-head answer games. Each player gets two prompts a round, and each prompt goes to two players. Everyone else votes for the funnier answer without knowing who wrote it. The matchup's 1000 points (2000 in round 2) split by the share of votes, plus 250 (500) for taking every vote, a Zinger. The same answer from both is a Jinx and scores nothing; no answer forfeits. Then a final where everyone answers one prompt and each vote is worth 500. Two rounds and a final by default.
 
 ## Privacy at the table
 
@@ -80,7 +85,7 @@ An app that talks to other devices on the Wi-Fi needs `NSLocalNetworkUsageDescri
 
 - `node Tools/dev.mjs` runs it on a computer: phones at `localhost:8080`, the host's phone at `/hostpage`, the TV at `/tv`.
 - `node Tools/sim.mjs 25` plays quick games of every game against the rules with random moves, dropouts, a late joiner, a room vote and a restart from the save.
-- `python3 Tools/play.py eights 4 --shots folder` plays a whole game with real browsers: everyone joins (one tries a taken name), the host picks the game, someone reloads, someone comes back in a new browser and takes their seat, and someone arrives late. One Crazy Eights player holds, slides and flicks. Use `liars`, `moonrise`, `fictionary` or `oddone` for the others, `--wide` for an open Duo and `--shots` to look at every screen.
+- `python3 Tools/play.py eights 4 --shots folder` plays a whole game with real browsers: everyone joins (one tries a taken name), the host picks the game, someone reloads, someone comes back in a new browser and takes their seat, and someone arrives late. One Crazy Eights player holds, slides and flicks. Use `liars`, `moonrise`, `fictionary`, `oddone` or `zingers` for the others, `--wide` for an open Duo, `--bots 3` to add computer players first (`eights 1 --bots 3` is one person against three), and `--shots` to look at every screen.
 - Every push plays every game in WebKit against the app's real server, on a Mac runner.
 
 ## Building and shipping

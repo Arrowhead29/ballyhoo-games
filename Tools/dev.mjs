@@ -2,9 +2,9 @@
 // Tools/play.py. Phones: http://localhost:8080   The host's phone: /hostpage   TV: /tv
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import vm from 'node:vm'; import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'Ballyhoo');
-for (const n of ['room', 'eights', 'liars', 'moonrise', 'fictionary', 'oddone']) vm.runInThisContext(fs.readFileSync(`${root}/Game/${n}.js.txt`, 'utf8'), { filename: n });
+for (const n of ['room', 'eights', 'liars', 'moonrise', 'fictionary', 'oddone', 'zingers']) vm.runInThisContext(fs.readFileSync(`${root}/Game/${n}.js.txt`, 'utf8'), { filename: n });
 const B = globalThis.Ballyhoo, PORT = +process.env.PORT || 8080;
-for (const d of ['words', 'oddone']) B.load(d, JSON.parse(fs.readFileSync(`${root}/Game/${d}.json`, 'utf8')));
+for (const d of ['words', 'oddone', 'oddtasks', 'zingers', 'fakes']) B.load(d, JSON.parse(fs.readFileSync(`${root}/Game/${d}.json`, 'utf8')));
 const HOST_KEY = 'host-seat-0000000000000000';
 B.handle('host', { t: 'hostKey', key: HOST_KEY }, Date.now());
 const live = new Set(); let sent = 0; const heard = [];

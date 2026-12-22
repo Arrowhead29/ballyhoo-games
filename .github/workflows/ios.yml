@@ -45,7 +45,7 @@ jobs:
       - name: Check the game's files are in the app
         run: |
           app=$(find build/DerivedData/Build/Products -name '*.app' -maxdepth 3 | head -1)
-          for f in room.js.txt eights.js.txt liars.js.txt moonrise.js.txt fictionary.js.txt oddone.js.txt words.json oddone.json phone.html tv.html \
+          for f in room.js.txt eights.js.txt liars.js.txt moonrise.js.txt fictionary.js.txt oddone.js.txt zingers.js.txt words.json oddone.json oddtasks.json zingers.json fakes.json phone.html tv.html \
                    display.woff2 displayitalic.woff2 text.woff2 open.m4a join.m4a flick.m4a rattle.m4a night.m4a word.m4a win.m4a; do
             [ -f "$app/$f" ] || { echo "::error::$f is missing from the app"; exit 1; }
           done
@@ -79,11 +79,12 @@ jobs:
 
       - name: Play
         run: |
-          for game in "eights 4 1" "liars 3 2" "moonrise 6 3" "fictionary 5 4" "oddone 5 5"; do
-            set -- $game
+          # The last three are one person against computer players.
+          for game in "eights 4 --seed 1" "liars 3 --seed 2" "moonrise 6 --seed 3" "fictionary 5 --seed 4" "oddone 5 --seed 5" "zingers 4 --seed 6" \
+                      "eights 1 --bots 3 --seed 7" "fictionary 1 --bots 2 --seed 8" "zingers 1 --bots 3 --seed 9"; do
             ./hosttest Ballyhoo > server.log 2>&1 & server=$!
             sleep 2; cat server.log
             port=$(sed -n 's/.*on port \([0-9]*\).*/\1/p' server.log)
-            venv/bin/python Tools/play.py "$1" "$2" --seed "$3" --webkit --url "http://127.0.0.1:$port" || { cat server.log; kill $server; exit 1; }
+            venv/bin/python Tools/play.py $game --webkit --url "http://127.0.0.1:$port" || { cat server.log; kill $server; exit 1; }
             kill $server
           done

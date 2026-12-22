@@ -26,6 +26,18 @@ body{color:var(--cream);font:600 24px/1.3 Text,system-ui,sans-serif;-webkit-font
 #bg-dawn{background:linear-gradient(180deg,#2B2E62 0%,#B5627A 52%,#F4B183 100%)}
 #bg-fictionary{background:radial-gradient(ellipse 80% 70% at 50% 22%,#4B1B2E 0%,#2C1020 58%,#190910 100%)}
 #bg-oddone{background:radial-gradient(ellipse 80% 70% at 50% 28%,#16626A 0%,#0B3B41 55%,#052024 100%)}
+#bg-zingers{background:radial-gradient(ellipse 46% 62% at 50% 0%,rgba(242,178,27,.26) 0%,rgba(242,178,27,.08) 45%,transparent 72%),radial-gradient(ellipse 85% 75% at 50% 35%,#3B1754 0%,#230F3B 55%,#110720 100%)}
+#bg-zingers::before,#bg-zingers::after{content:"";position:absolute;top:0;bottom:0;width:110px;background:repeating-linear-gradient(90deg,#7A1420 0 22px,#9E1D2A 22px 34px,#6A101B 34px 55px);box-shadow:0 0 60px rgba(0,0,0,.6)}
+#bg-zingers::before{left:0;border-radius:0 0 60px 0}#bg-zingers::after{right:0;border-radius:0 0 0 60px}
+.ans{position:absolute;border-radius:28px;background:#FBF5E8;color:#1E1812;box-shadow:0 26px 60px rgba(0,0,0,.45);padding:44px 48px;display:flex;align-items:center;justify-content:center;text-align:center;transition:box-shadow .4s,opacity .4s,transform .4s}
+.ans .t{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font:600 56px/1.2 Display,serif;font-variation-settings:"SOFT" 70;overflow-wrap:anywhere}
+.ans.win{box-shadow:0 0 0 8px var(--gold),0 0 60px rgba(242,178,27,.6),0 26px 60px rgba(0,0,0,.45);transform:scale(1.03)}
+.ans.lose{opacity:.6;transform:scale(.97)}
+.ans.none .t{font-style:italic;color:#8A8070}
+.vs{position:absolute;left:910px;width:100px;height:100px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;font:900 40px/1 Display,serif;box-shadow:0 0 0 8px rgba(228,65,43,.25),0 14px 30px rgba(0,0,0,.4);z-index:2}
+.stamp{position:absolute;padding:10px 34px;border-radius:16px;border:6px solid var(--gold);color:var(--gold);font:900 72px/1 Display,serif;font-variation-settings:"SOFT" 100;transform:rotate(-8deg);background:rgba(17,7,32,.78);z-index:3;animation:pop .5s cubic-bezier(.3,1.6,.5,1) both}
+.cpu{font-size:15px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:8px;background:rgba(246,235,217,.16);color:rgba(246,235,217,.8)}
+.act{position:absolute;left:820px;top:176px;width:980px;height:600px;border-radius:36px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center}
 .tile{position:relative;height:132px;border-radius:18px;background:#FBF5E8;color:#1E1812;box-shadow:0 12px 28px rgba(0,0,0,.35);padding:14px 16px;display:flex;align-items:center;justify-content:center;text-align:center;transition:box-shadow .3s,transform .3s,opacity .3s}
 .tile div{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font:600 34px/1.1 Display,serif;font-variation-settings:"SOFT" 60}
 .tile.win{box-shadow:0 0 0 6px var(--gold),0 0 40px rgba(242,178,27,.7);transform:scale(1.05)}
@@ -107,7 +119,7 @@ body{color:var(--cream);font:600 24px/1.3 Text,system-ui,sans-serif;-webkit-font
 </head>
 <body>
 <div id="stage">
-  <div class="bg on" id="bg-brand"></div><div class="bg" id="bg-eights"></div><div class="bg" id="bg-liars"></div><div class="bg" id="bg-moonrise"></div><div class="bg" id="bg-dawn"></div><div class="bg" id="bg-day"></div><div class="bg" id="bg-fictionary"></div><div class="bg" id="bg-oddone"></div>
+  <div class="bg on" id="bg-brand"></div><div class="bg" id="bg-eights"></div><div class="bg" id="bg-liars"></div><div class="bg" id="bg-moonrise"></div><div class="bg" id="bg-dawn"></div><div class="bg" id="bg-day"></div><div class="bg" id="bg-fictionary"></div><div class="bg" id="bg-oddone"></div><div class="bg" id="bg-zingers"></div>
   <div id="stars"></div>
   <div id="top"><div class="mark">Ballyhoo</div><div id="gname"></div><div id="gsub"></div></div>
   <div id="corner" hidden><div><b>Join in?</b><span id="cornernote">Scan with your camera</span></div><div class="qr" style="width:96px;height:96px"><img id="cqr" alt=""></div></div>
@@ -250,8 +262,8 @@ SCENES.lobby = {
     set('lgame', i.name); set('lmeta', `${i.kind} \u00b7 ${i.min}\u2013${i.max} players`); set('ltag', i.tagline);
     const seated = S.players.filter(p => !p.out);
     set('lwho', !S.players.length ? 'Waiting for players' : seated.length === 1 ? '1 player' : seated.length + ' players');
-    draw('lplayers', S.players.map(p => [p.id, p.name, p.color, p.on, p.out, p.wins]), () => S.players.map(p =>
-      h('div.chip.pop', { style: { opacity: p.out ? .45 : p.on ? 1 : .6 } }, av(p), p.name, p.wins ? h('small', {}, '\u2605'.repeat(Math.min(p.wins, 5))) : null)));
+    draw('lplayers', S.players.map(p => [p.id, p.name, p.color, p.on, p.out, p.wins, p.bot]), () => S.players.map(p =>
+      h('div.chip.pop', { style: { opacity: p.out ? .45 : p.on ? 1 : .6 } }, av(p), p.name, p.bot ? h('span.cpu', {}, 'CPU') : null, p.wins ? h('small', {}, '\u2605'.repeat(Math.min(p.wins, 5))) : null)));
     draw('lpoll', S.poll ? [S.poll.id, S.poll.counts, S.poll.winner] : null, () => S.poll ? pollView(S.poll) : null);
   },
   tick() { const t = $('lpleft'); if (t && S.poll && S.poll.left != null) t.textContent = clock(left(S.poll.left)); }
@@ -506,7 +518,10 @@ SCENES.oddone = {
   paint() {
     const g = S.g, st = g.stage, rv = st === 'reveal' ? this.reveal(g) : { shown: (g.voters || []).length, done: true }, out = g.outsider ? P(g.outsider) : null;
     const known = st === 'result' || st === 'done';
-    draw('ogrid', [g.words, known, g.secret, g.guess, st === 'guess'], () => g.words.map((w, i) => {
+    $('ogrid').hidden = !!g.act;
+    if (g.act) this.action(g);
+    else { if ($('oact')) $('oact').remove(); delete drawn.oact; }
+    if (!g.act) draw('ogrid', [g.words, known, g.secret, g.guess, st === 'guess'], () => g.words.map((w, i) => {
       const win = known && i === g.secret, miss = known && g.guess === i && i !== g.secret;
       return h('div.tile' + (win ? '.win' : '') + (miss ? '.miss' : '') + (known && !win && !miss ? '.dim' : ''), {}, h('div', {}, w),
         win ? h('b', { style: { background: 'var(--gold)', color: '#2A1A00' } }, 'The word') : miss ? h('b', { style: { background: 'var(--red)', color: '#fff' } }, out.name + '\u2019s guess') : null);
@@ -523,9 +538,12 @@ SCENES.oddone = {
     const dots = (n, of) => h('div', { style: { display: 'flex', alignItems: 'center', gap: '16px', marginTop: '12px' } }, h('div.dots', {}, Array.from({ length: of }, (_, i) => h('span' + (i < n ? '.on' : '')))), h('div', { style: { fontSize: '26px', fontWeight: '700' } }, `${n} of ${of}`));
     const cat = h('div.kick', {}, `Round ${g.round} \u00b7 ${g.category}`), n = g.seats.length;
     let els, sig;
-    if (st === 'deal') { sig = [st, g.round, g.ready]; els = [cat, h('div.big', { style: { fontSize: '96px' } }, g.category), h('div.mid', {}, 'Hold your phone to see the secret word. One of you won\u2019t get it.'), dots(g.ready || 0, n)]; }
+    if (g.act && st === 'deal') { sig = [st, g.round, g.ready, 'act']; els = [h('div.kick', {}, `Round ${g.round} \u00b7 Action round`), h('div.big', { style: { fontSize: '96px' } }, g.category), h('div.mid', {}, 'Hold your phone to see what to do. One of you won\u2019t get the task. Wait for the count.'), dots(g.ready || 0, n)]; }
+    else if (st === 'count') { sig = [st]; els = [h('div.kick', {}, 'Action round \u00b7 ' + g.category), h('div.big', { style: { fontSize: '96px' } }, 'Get ready'), h('div.mid', {}, g.act.hint + ' Everyone at once.')]; }
+    else if (st === 'show') { sig = [st]; els = [h('div.kick', {}, 'Action round \u00b7 ' + g.category), h('div.big.pop', { style: { fontSize: '104px', color: 'var(--gold)' } }, g.act.cue), h('div.mid', {}, 'Hold it. Look around the room.')]; }
+    else if (st === 'deal') { sig = [st, g.round, g.ready]; els = [cat, h('div.big', { style: { fontSize: '96px' } }, g.category), h('div.mid', {}, 'Hold your phone to see the secret word. One of you won\u2019t get it.'), dots(g.ready || 0, n)]; }
     else if (clue) { sig = [st, g.speaker, Math.ceil(t / 1000)]; els = [h('div.kick', {}, 'Clues \u00b7 ' + g.category), h('div.big', { style: { fontSize: '96px' } }, P(g.speaker).name), h('div.mid', {}, 'Say one word out loud that hints at the secret. Not too obvious!'), h('div', { style: { marginTop: '10px' } }, timer(t, 20000))]; }
-    else if (st === 'talk') { sig = [st, g.ready, Math.ceil(t / 1000)]; els = [cat, h('div.big', { style: { fontSize: '88px' } }, 'Who doesn\u2019t know?'), h('div.mid', {}, 'Talk it over. Tap Ready on your phone to vote early.'), h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '24px', marginTop: '10px' } }, h('div.d', { style: { fontSize: '88px' } }, clock(t)), h('div', { style: { fontSize: '26px', fontWeight: '700' } }, `${g.ready || 0} of ${n} ready`))]; }
+    else if (st === 'talk') { sig = [st, g.ready, Math.ceil(t / 1000)]; els = [cat, h('div.big', { style: { fontSize: '88px' } }, g.act ? 'Who was faking it?' : 'Who doesn\u2019t know?'), h('div.mid', {}, g.act ? 'Everyone but one was told the task. Talk it over, then tap Ready.' : 'Talk it over. Tap Ready on your phone to vote early.'), h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '24px', marginTop: '10px' } }, h('div.d', { style: { fontSize: '88px' } }, clock(t)), h('div', { style: { fontSize: '26px', fontWeight: '700' } }, `${g.ready || 0} of ${n} ready`))]; }
     else if (st === 'vote') { sig = [st, g.voted]; els = [cat, h('div.big', { style: { fontSize: '88px' } }, 'Vote on your phone'), h('div.mid', {}, 'Who\u2019s the odd one out?'), dots(g.voted || 0, n)]; }
     else if (st === 'reveal') {
       sig = [st, rv.shown, rv.done];
@@ -538,12 +556,33 @@ SCENES.oddone = {
       const got = g.caught && g.guess === g.secret, gained = Object.keys(g.gained || {}).filter(id => g.gained[id]);
       sig = [st, g.round];
       els = [h('div.kick', {}, 'Round ' + g.round), h('div.big.pop', { style: { fontSize: '88px' } }, !g.caught ? out.name + ' got away with it' : got ? out.name + ' found it!' : 'The room wins'),
-        h('div.mid', {}, 'The word was ' + g.words[g.secret] + '.'),
+        h('div.mid', {}, g.act ? (g.caught ? out.name + ' didn\u2019t get the task.' : out.name + ' copied the room and nobody noticed.') : 'The word was ' + g.words[g.secret] + '.'),
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '10px', marginTop: '10px' } }, gained.map(id => h('div.chip.pop', { style: { fontSize: '22px' } }, av(P(id)), P(id).name, h('small', {}, '+' + g.gained[id]))))];
     }
     draw('otext', sig, () => els);
     for (const e of document.querySelectorAll('#otext .big')) fitWide(e);
+  },
+  /// An action round fills the right side: what kind it is, the count, the cue, then the task itself.
+  action(g) {
+    let box = $('oact');
+    if (!box) { box = h('div.act', { id: 'oact' }); $('scene').append(box); }
+    const st = g.stage, el = st === 'count' ? g.gone + (performance.now() - at) : 0, n = Math.max(1, 3 - Math.floor(el / 1200));
+    const panel = 'rgba(0,0,0,.22)', task = g.act.task;
+    draw('oact', [st, g.act.kind, st === 'count' ? n : 0, !!task], () => {
+      if (st === 'count') { box.style.background = panel; return h('div.d.pop', { style: { fontSize: '420px', lineHeight: '1', color: 'var(--gold)' } }, String(n)); }
+      if (st === 'show') { box.style.background = 'rgba(242,178,27,.16)'; return [ICONS[g.act.kind](300, '#F2B21B'), h('div.d.pop', { style: { fontSize: '120px', lineHeight: '1' } }, g.act.cue)]; }
+      if (task) { box.style.background = '#FBF5E8'; return [h('div.kick', { style: { color: '#B8301E' } }, 'Everyone was told'), h('div.d', { id: 'otask', style: { color: '#1E1812', fontWeight: '600', width: '840px', height: '360px', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: '1.2', fontVariationSettings: '"SOFT" 70' } }, task), h('div', { style: { fontSize: '26px', fontWeight: '700', color: '#6E6656' } }, 'Except the odd one out.')]; }
+      box.style.background = panel; return [ICONS[g.act.kind](260, '#F6EBD9'), h('div.d', { style: { fontSize: '84px' } }, g.category), h('div.mid', {}, g.act.hint)];
+    });
+    const t = $('otask'); if (t && !t.dataset.fit) { t.dataset.fit = 1; fit(t, 72, 36); }
   }
+};
+const icon = (inner, size, color) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', '0 0 24 24'); e.setAttribute('width', size); e.setAttribute('height', size); e.setAttribute('aria-hidden', 'true'); e.innerHTML = `<g fill="none" stroke="${color}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${inner}</g>`; return e; };
+const ICONS = {
+  hands: (s, c) => icon('<path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 10.5V4a1.5 1.5 0 0 1 3 0v6.5"/><path d="M15 10.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-4.6-2.2L4.5 15.6a1.6 1.6 0 0 1 2.4-2.1L9 15V8"/>', s, c),
+  point: (s, c) => icon('<path d="M3 12h11.5a1.5 1.5 0 0 0 0-3H10"/><path d="M10 9V7.5a1.5 1.5 0 0 0-2.6-1L4 10v6.5A3.5 3.5 0 0 0 7.5 20H13a2 2 0 0 0 0-4h1a2 2 0 0 0 0-4"/>', s, c),
+  number: (s, c) => icon('<rect x="3" y="4" width="18" height="16" rx="4"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/>', s, c),
+  face: (s, c) => icon('<circle cx="12" cy="12" r="9"/><path d="M8.5 9.5v1M15.5 9.5v1"/><path d="M8 15c1 1.4 2.4 2 4 2s3-.6 4-2"/>', s, c)
 };
 /// Shrinks a headline in the left column so long names never spill over.
 function fitWide(e) { if (e.dataset.fit) return; e.dataset.fit = 1; e.style.width = '640px'; e.style.lineHeight = '1.05'; let s = parseInt(e.style.fontSize) || 112; for (; s > 44; s -= 4) { e.style.fontSize = s + 'px'; if (e.offsetHeight <= 220 && e.scrollWidth <= 641) break; } e.style.fontSize = s + 'px'; }
@@ -597,6 +636,94 @@ SCENES.fictionary = {
     draw('fbody', ['scores', rows.map(r => [r.p.id, r.s])], () => h('div', { style: { display: 'grid', gridTemplateColumns: rows.length > 6 ? 'repeat(2, minmax(0,1fr))' : '1fr', gap: '12px 40px', width: rows.length > 6 ? '1692px' : '900px', margin: '0 auto' } }, rows.map((r, i) =>
       h('div.rise', { style: { animationDelay: i * 70 + 'ms', display: 'flex', alignItems: 'center', gap: '18px', padding: '10px 22px', borderRadius: '18px', background: i === 0 ? 'rgba(242,178,27,.18)' : 'rgba(246,235,217,.06)', fontSize: '30px', fontWeight: '700' } },
         av(r.p, 52), h('span', { style: { flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.p.name), r.d ? h('span', { style: { color: 'var(--gold)', fontSize: '26px' } }, '+' + r.d) : null, h('span', { style: { width: '80px', textAlign: 'right' } }, String(r.s))))));
+  }
+};
+
+// ---- Zingers: two answers head to head, then everyone in the final
+SCENES.zingers = {
+  sub() { return S.g.round > S.g.rounds ? 'The final round' : `Round ${S.g.round} of ${S.g.rounds}`; },
+  build(m) {
+    backdrop('zingers');
+    m.append(h('div.ab', { id: 'zhead', style: { left: '160px', right: '160px', top: '140px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px', textAlign: 'center' } }),
+      h('div.ab', { id: 'zbody', style: { left: 0, top: 0, width: '1920px', height: '1080px', pointerEvents: 'none' } }),
+      h('div.ab', { id: 'ztime', style: { right: '150px', top: '170px' } }),
+      h('div.ab', { id: 'zfoot', style: { left: 0, right: 0, bottom: '44px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '14px' } }));
+  },
+  update() { this.paint(); },
+  tick() { if (S && S.g) this.paint(); },
+  paint() {
+    const g = S.g, st = g.stage, x = g.match;
+    // The headline: a prompt when there is one, or what to do now.
+    const prompt = x ? x.prompt : g.prompt;
+    draw('zhead', [st, g.round, prompt], () => {
+      if (st === 'write') return [h('div.kick', {}, g.round === 1 ? 'Round 1' : `Round ${g.round} \u00b7 Double points`), h('div.big', { style: { fontSize: '120px', marginTop: '120px' } }, 'Write your answers'), h('div.mid', {}, 'Two of you get each prompt. Funny beats true.')];
+      if (st === 'scores') return [h('div.kick', {}, 'After round ' + g.round), h('div.big', { style: { fontSize: '96px' } }, 'Scores')];
+      if (st === 'final') return [h('div.kick', {}, 'The final round \u00b7 Everyone answers'), h('div.d', { id: 'zp', style: { fontSize: '96px', width: '1600px', height: '340px', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: '1.1', marginTop: '60px' } }, prompt), h('div.mid', {}, `Each vote is worth ${g.worth || 500}.`)];
+      return [h('div.kick', {}, st === 'finalvote' ? 'Vote for your favorite' : st === 'finalshow' ? 'The final' : `Prompt ${g.m + 1} of ${g.total}`), h('div.d', { id: 'zp', style: { fontSize: '68px', width: '1600px', height: '180px', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: '1.12' } }, prompt)];
+    });
+    const zp = $('zp'); if (zp && !zp.dataset.fit) { zp.dataset.fit = 1; fit(zp, st === 'final' ? 96 : 68, 36); }
+    if (st === 'vote' || st === 'result') this.match(g, x);
+    else if (st === 'scores') this.scores(g);
+    else if (st === 'finalvote') this.grid(g);
+    else if (st === 'finalshow') this.show(g);
+    else draw('zbody', [st], () => null);
+    // Who's done, and the clock.
+    const done = st === 'write' || st === 'final' ? g.wrote : st === 'finalvote' ? g.voted : null, ppl = g.seats.map(P);
+    draw('zfoot', done ? [st, done] : st === 'vote' ? [st, x.voted, x.voters] : null, () => done ? [h('div', { style: { fontSize: '28px', fontWeight: '700', marginRight: '14px' } }, `${done.length} of ${ppl.length} ${st === 'finalvote' ? 'voted' : 'done'}`),
+      ppl.map(p => { const a = av(p, 46); if (!done.includes(p.id)) Object.assign(a.style, { background: 'none', boxShadow: 'inset 0 0 0 3px rgba(246,235,217,.35)', color: 'rgba(246,235,217,.6)' }); return a; })]
+      : st === 'vote' ? h('div.pill', {}, 'Vote on your phone', h('em', {}, `${x.voted} of ${x.voters}`)) : null);
+    const timed = ['write', 'vote', 'final', 'finalvote'].includes(st);
+    draw('ztime', timed ? [st, Math.ceil(left(g.left) / 1000)] : null, () => timed ? timer(left(g.left), g.span) : null);
+  },
+  match(g, x) {
+    const r = x.result, done = g.stage === 'result';
+    const sig = ['match', g.round, g.m, done];
+    if (!draw('zbody', sig, () => {
+      const side = (k, left) => {
+        const text = x[k], won = done && r && r.sweep === k, lose = done && r && !x.jinx && ((k === 'a' ? r.va.length : r.vb.length) < (k === 'a' ? r.vb.length : r.va.length));
+        const winner = done && r && !x.jinx && ((k === 'a' ? r.va.length : r.vb.length) > (k === 'a' ? r.vb.length : r.va.length) || x.forfeit === k);
+        const card = h('div.ans' + (text ? '' : '.none') + (winner ? '.win' : lose ? '.lose' : ''), { style: { left: left + 'px', top: '380px', width: '700px', height: '400px' } }, h('div.t', {}, text || 'No answer'));
+        const out = [card];
+        if (done) {
+          const who = P(x.who[k]), votes = k === 'a' ? r.va : r.vb, pts = k === 'a' ? r.pa : r.pb, total = r.va.length + r.vb.length;
+          out.push(h('div.ab.rise', { style: { left: left + 'px', top: '810px', width: '700px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '14px' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '16px' } }, h('div.chip', { style: { fontSize: '30px' } }, av(who), who.name), h('div.d', { style: { fontSize: '48px', color: 'var(--gold)' } }, pts ? '+' + pts : '')),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', minHeight: '40px' } }, votes.map((id, i) => { const a = av(P(id), 40); a.classList.add('pop'); a.style.animationDelay = (300 + i * 140) + 'ms'; a.style.boxShadow = 'none'; return a; }),
+              total ? h('span', { style: { fontSize: '24px', fontWeight: '700', marginLeft: '8px', color: 'rgba(246,235,217,.75)' } }, Math.round(votes.length / total * 100) + '%') : null)));
+          if (won) out.push(h('div.stamp', { style: { left: (left + 400) + 'px', top: '336px', animationDelay: '500ms' } }, 'Zinger!'));
+        }
+        return out;
+      };
+      const els = [side('a', 160), side('b', 1060)];
+      if (!done || !x.jinx) els.push(h('div.vs', { style: { top: '530px' } }, 'VS'));
+      if (done && x.jinx) els.push(h('div.stamp', { style: { left: '760px', top: '520px' } }, 'Jinx!'));
+      return els;
+    })) return;
+    for (const e of document.querySelectorAll('#zbody .ans .t')) fit(e, 64, 30);
+  },
+  scores(g) {
+    const rows = g.seats.map(id => ({ p: P(id), s: g.scores[id] || 0 })).sort((a, b) => b.s - a.s);
+    draw('zbody', ['scores', g.round, rows.map(r => [r.p.id, r.s])], () => h('div.ab', { style: { left: '160px', top: '300px', width: '1600px', display: 'grid', gridTemplateColumns: rows.length > 6 ? 'repeat(2, minmax(0,1fr))' : '1fr', gap: '12px 40px', justifyItems: 'stretch', ...(rows.length > 6 ? {} : { left: '510px', width: '900px' }) } }, rows.map((r, i) =>
+      h('div.rise', { style: { animationDelay: i * 70 + 'ms', display: 'flex', alignItems: 'center', gap: '18px', padding: '10px 22px', borderRadius: '18px', background: i === 0 ? 'rgba(242,178,27,.18)' : 'rgba(246,235,217,.06)', fontSize: '30px', fontWeight: '700' } },
+        av(r.p, 52), h('span', { style: { flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, r.p.name), h('span', { style: { width: '120px', textAlign: 'right' } }, String(r.s))))));
+  },
+  grid(g) {
+    const n = g.cards.length, cols = n <= 4 ? 2 : n <= 9 ? 3 : 4, rows = Math.ceil(n / cols), gap = 24, ch = Math.floor((600 - gap * (rows - 1)) / rows);
+    if (draw('zbody', ['grid', g.cards], () => h('div.ab', { style: { left: '160px', top: '370px', width: '1600px', display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0,1fr))`, gap: gap + 'px 30px' } }, g.cards.map((t, i) =>
+      h('div.idx', { style: { height: ch + 'px', padding: `${Math.round(ch * .12)}px 26px ${Math.round(ch * .1)}px ${Math.round(ch * .2) + 48}px` } },
+        h('div.n', { style: { left: '22px', top: Math.round(ch * .11) + 'px', width: Math.round(ch * .2) + 'px', height: Math.round(ch * .2) + 'px', fontSize: Math.round(ch * .11) + 'px' } }, String(i + 1)),
+        h('div.t', { style: { height: '100%', lineHeight: '1.25', display: 'flex', alignItems: 'center' } }, t)))))) {
+      for (const e of document.querySelectorAll('#zbody .t')) fit(e, rows > 2 ? 34 : 42, 18);
+    }
+  },
+  show(g) {
+    const el = g.gone + (performance.now() - at), i = Math.min(g.show.length - 1, Math.floor(el / g.showEach)), x = g.show[i], last = i === g.show.length - 1;
+    if (draw('zbody', ['show', i], () => h('div.ab', { style: { left: '160px', top: '380px', width: '1600px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '26px' } },
+      h('div.ans.pop', { style: { position: 'relative', width: '1200px', height: '320px', boxShadow: last && x.votes.length ? '0 0 0 8px var(--gold),0 0 60px rgba(242,178,27,.5)' : '' } }, h('div.t', {}, x.text)),
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: '18px' } }, h('div.chip.rise', { style: { fontSize: '30px' } }, av(P(x.by)), P(x.by).name), h('div.d.rise', { style: { fontSize: '48px', color: 'var(--gold)' } }, x.votes.length ? '+' + x.votes.length * g.worth : 'No votes')),
+      h('div', { style: { display: 'flex', gap: '8px', minHeight: '40px' } }, x.votes.map((id, k) => { const a = av(P(id), 40); a.classList.add('pop'); a.style.animationDelay = (400 + k * 120) + 'ms'; a.style.boxShadow = 'none'; return a; }))))) {
+      for (const e of document.querySelectorAll('#zbody .ans .t')) fit(e, 64, 30);
+    }
   }
 };
 </script>

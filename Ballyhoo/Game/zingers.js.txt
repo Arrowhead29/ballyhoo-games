@@ -1,0 +1,266 @@
+// Zingers, our own head-to-head answer game. Every prompt goes to two players; everyone else
+// votes for the funnier answer without knowing who wrote which. Each player gets two prompts a
+// round. A matchup's points split by the share of votes (1000 in round 1, 2000 in round 2), and
+// taking every vote is a Zinger, worth a bonus. In the final round everyone answers the same
+// prompt and each vote is worth 500. The prompts in zingers.json are our own.
+(function () {
+  'use strict';
+  var TEXT = 80, VOTE_MS = 25000, RESULT_MS = 6500, SCORES_MS = 7000, FINAL_VOTE_MS = 40000, FINAL_SHOW_MS = 2800, FINAL_HOLD_MS = 5500, EARLY_MS = 1200;
+  var POOL = [0, 1000, 2000], SWEEP = [0, 250, 500], FINAL_VOTE = 500;
+
+  function tidy(t) { t = Ballyhoo.tidy(t, TEXT); return t ? t.charAt(0).toUpperCase() + t.slice(1) : ''; }
+  function plain(t) { return String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function present(c, g) { return g.seats.filter(function (id) { return c.on(id); }); }
+
+  function prompts(c, g, n) {
+    var all = (c.data.zingers || {}).prompts || [], out = [];
+    for (var i = 0; i < n; i++) {
+      var fresh = all.filter(function (p) { return c.used.indexOf(p) < 0 && g.had.indexOf(p) < 0; });
+      if (!fresh.length) { c.used.length = 0; fresh = all.filter(function (p) { return g.had.indexOf(p) < 0; }); }
+      if (!fresh.length) fresh = all;
+      var p = fresh[c.rand(fresh.length)];
+      c.used.push(p); g.had.push(p); out.push(p);
+    }
+    return out;
+  }
+  function suggestion(c, taken) {
+    var all = (c.data.zingers || {}).answers || ['A raccoon in a trench coat'], fresh = all.filter(function (a) { return taken.indexOf(a) < 0; });
+    return (fresh.length ? fresh : all)[c.rand((fresh.length ? fresh : all).length)];
+  }
+
+  // ---- Rounds 1 and 2: two players to a prompt
+
+  function round(c, g) {
+    g.round++;
+    c.latecomers().forEach(function (id) { g.seats.push(id); g.scores[id] = 0; });
+    var ids = c.shuffle(g.seats.slice()), n = ids.length, ps = prompts(c, g, n);
+    // Around a circle: matchup k pairs player k with player k + 1, so everyone gets exactly two.
+    g.matches = ps.map(function (p, k) { return { prompt: p, a: ids[k], b: ids[(k + 1) % n], ans: {}, votes: {} }; });
+    g.stage = 'write'; g.since = c.now; g.until = c.now + g.write * 1000; g.m = -1;
+    g.move = { n: ++g.moves, kind: 'write' };
+    c.cut(); c.sound('word');
+    c.say(g.round === 1 ? 'Round one. Answer both prompts on your phone. Funny beats true.' : 'Round two. Points are doubled.', 400);
+    c.changed();
+  }
+
+  function mine(g, id) { return g.matches.map(function (x, k) { return k; }).filter(function (k) { return g.matches[k].a === id || g.matches[k].b === id; }); }
+  function doneWriting(c, g) { return present(c, g).every(function (id) { return mine(g, id).every(function (k) { return g.matches[k].ans[id]; }); }); }
+
+  function nextMatch(c, g) {
+    g.m++;
+    if (g.m >= g.matches.length) return scores(c, g);
+    var x = g.matches[g.m], A = x.ans[x.a], B = x.ans[x.b];
+    if (!A && !B) return nextMatch(c, g);
+    g.move = { n: ++g.moves, kind: 'match' };
+    if (A && B && plain(A) === plain(B)) { x.jinx = true; return result(c, g); }
+    if (!A || !B) { x.forfeit = A ? 'a' : 'b'; return result(c, g); }
+    g.stage = 'vote'; g.since = c.now; g.until = c.now + VOTE_MS;
+    c.cut(); c.sound('open');
+    c.say(x.prompt + '.', 300);
+    voters(c, g, x).forEach(function (id) { c.buzz(id, 'turn'); });
+    c.changed();
+  }
+  function voters(c, g, x) { return present(c, g).filter(function (id) { return id !== x.a && id !== x.b; }); }
+
+  function result(c, g) {
+    var x = g.matches[g.m], va = [], vb = [];
+    Object.keys(x.votes).forEach(function (id) { (x.votes[id] === 'a' ? va : vb).push(id); });
+    var pool = POOL[g.round], total = va.length + vb.length, pa = 0, pb = 0, sweep = null;
+    if (x.forfeit) { if (x.forfeit === 'a') pa = pool; else pb = pool; }
+    else if (!x.jinx && total) {
+      pa = Math.round(pool * va.length / total); pb = Math.round(pool * vb.length / total);
+      if (total >= 2 && !vb.length) { sweep = 'a'; pa += SWEEP[g.round]; }
+      if (total >= 2 && !va.length) { sweep = 'b'; pb += SWEEP[g.round]; }
+    }
+    g.scores[x.a] += pa; g.scores[x.b] += pb;
+    x.result = { va: va, vb: vb, pa: pa, pb: pb, sweep: sweep };
+    g.stage = 'result'; g.until = c.now + RESULT_MS;
+    g.move = { n: ++g.moves, kind: 'result' };
+    c.cut();
+    if (x.jinx) { c.sound('lose'); c.say('Jinx! Same answer. Nobody scores.', 200); }
+    else if (x.forfeit) { c.sound('pass'); c.say('No answer from ' + c.name(x.forfeit === 'a' ? x.b : x.a) + '. That one goes to ' + c.name(x.forfeit === 'a' ? x.a : x.b) + '.', 200); }
+    else if (sweep) { c.sound('out'); c.say('Zinger! ' + c.name(sweep === 'a' ? x.a : x.b) + ' takes every vote.', 300); }
+    else c.sound('real', 200);
+    c.changed();
+  }
+
+  function scores(c, g) {
+    g.stage = 'scores'; g.until = c.now + SCORES_MS;
+    g.move = { n: ++g.moves, kind: 'scores' };
+    c.cut(); c.sound('scores');
+    c.changed();
+  }
+
+  // ---- The final: everyone answers the same prompt
+
+  function final(c, g) {
+    c.latecomers().forEach(function (id) { g.seats.push(id); g.scores[id] = 0; });
+    g.round = g.rounds + 1;
+    g.last = { prompt: prompts(c, g, 1)[0], ans: {}, votes: {}, cards: [] };
+    g.stage = 'final'; g.since = c.now; g.until = c.now + g.write * 1000;
+    g.move = { n: ++g.moves, kind: 'final' };
+    c.cut(); c.sound('gong');
+    c.say('The final round. Everyone answers the same prompt.', 400);
+    c.changed();
+  }
+
+  function finalVote(c, g) {
+    var f = g.last, ids = Object.keys(f.ans);
+    if (ids.length < 2) return finish(c, g);
+    f.cards = c.shuffle(ids.map(function (id) { return { by: id, text: f.ans[id] }; }));
+    g.stage = 'finalvote'; g.since = c.now; g.until = c.now + FINAL_VOTE_MS;
+    g.move = { n: ++g.moves, kind: 'finalvote' };
+    c.cut(); c.sound('shuffle');
+    c.say('Vote for your favorite.', 300);
+    g.seats.forEach(function (id) { c.buzz(id, 'turn'); });
+    c.changed();
+  }
+
+  function finalReveal(c, g) {
+    var f = g.last, got = f.cards.map(function () { return []; });
+    Object.keys(f.votes).forEach(function (id) { got[f.votes[id]].push(id); });
+    f.show = f.cards.map(function (k, i) { return { i: i, by: k.by, text: k.text, votes: got[i] }; }).sort(function (a, b) { return a.votes.length - b.votes.length; });
+    f.show.forEach(function (x) { g.scores[x.by] += x.votes.length * FINAL_VOTE; });
+    g.stage = 'finalshow'; g.since = c.now; g.until = c.now + FINAL_SHOW_MS * f.show.length + FINAL_HOLD_MS;
+    g.move = { n: ++g.moves, kind: 'finalshow' };
+    c.cut();
+    f.show.forEach(function (x, n) { c.sound(n === f.show.length - 1 ? 'real' : 'tick', FINAL_SHOW_MS * n + 200); });
+    c.changed();
+  }
+
+  function finish(c, g) {
+    var best = Math.max.apply(null, g.seats.map(function (id) { return g.scores[id]; }));
+    var winners = g.seats.filter(function (id) { return g.scores[id] === best; });
+    g.stage = 'done';
+    c.done({ winners: winners, scores: g.scores, line: winners.map(c.name).join(' and ') + (winners.length > 1 ? ' win' : ' wins') + ' Zingers!' });
+  }
+
+  var ACT = {
+    answer: function (c, g, id, m) {
+      var k = m.k | 0, x = g.stage === 'write' ? g.matches[k] : null;
+      if (g.stage === 'final') {
+        var t = tidy(m.text); if (t.length < 1) return { ok: false, why: 'Write something first.' };
+        g.last.ans[id] = t;
+        c.sound('tap');
+        if (present(c, g).every(function (p) { return g.last.ans[p]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+        return { ok: true };
+      }
+      if (!x || (x.a !== id && x.b !== id)) return { ok: false, why: 'Writing time is over.' };
+      var text = tidy(m.text);
+      if (!text) return { ok: false, why: 'Write something first.' };
+      x.ans[id] = text;
+      c.sound('tap');
+      if (doneWriting(c, g)) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    },
+    /// Stuck? A ready-made answer to start from.
+    suggest: function (c, g) { return { ok: true, text: suggestion(c, []) }; },
+    vote: function (c, g, id, m) {
+      if (g.stage === 'finalvote') {
+        var i = m.i | 0, k = g.last.cards[i];
+        if (!k) return { ok: false, why: '' };
+        if (k.by === id) return { ok: false, why: 'That one\u2019s yours. Pick another.' };
+        g.last.votes[id] = i;
+        c.sound('tap');
+        if (present(c, g).every(function (p) { return g.last.votes[p] != null || !g.last.cards.some(function (q) { return q.by !== p; }); })) g.until = Math.min(g.until, c.now + EARLY_MS);
+        return { ok: true };
+      }
+      var x = g.matches && g.matches[g.m];
+      if (g.stage !== 'vote' || !x) return { ok: false, why: 'Voting is over.' };
+      if (id === x.a || id === x.b) return { ok: false, why: 'You wrote one of these. Sit this one out.' };
+      if (m.side !== 'a' && m.side !== 'b') return { ok: false, why: '' };
+      x.votes[id] = m.side;
+      c.sound('tap');
+      if (voters(c, g, x).every(function (p) { return x.votes[p]; })) g.until = Math.min(g.until, c.now + EARLY_MS);
+      return { ok: true };
+    }
+  };
+
+  Ballyhoo.add({
+    id: 'zingers', name: 'Zingers', kind: 'Writing', min: 3, max: 12, minutes: '15', late: 'round', bots: true,
+    tagline: 'Two answers, one prompt, and the room decides who\u2019s funnier.',
+    options: [
+      { k: 'rounds', label: 'Length', values: [2, 1], names: ['Two rounds and a final', 'One round and a final'], v: 2 },
+      { k: 'write', label: 'Writing time', values: [60, 90, 120], names: ['1 minute', '90 seconds', '2 minutes'], v: 90 }
+    ],
+    teach: [
+      'Everyone gets two prompts on their phone. Write the funniest answer you can.',
+      'Each prompt goes to two players. The TV shows both answers without saying who wrote them.',
+      'Everyone else votes for their favorite. Points split by the votes, and taking every vote is a Zinger.',
+      'Round two is worth double. In the final, everyone answers the same prompt.'
+    ],
+    start: function (c) {
+      var g = { seats: c.seats.slice(), round: 0, rounds: c.opt.rounds, write: c.opt.write, scores: {}, moves: 0, had: [], matches: [], m: -1, last: null };
+      g.seats.forEach(function (id) { g.scores[id] = 0; });
+      round(c, g);
+      return g;
+    },
+    tick: function (c, g) {
+      if (g.stage === 'write' && c.now - g.since > 2500 && doneWriting(c, g)) g.until = Math.min(g.until, c.now + EARLY_MS);
+      if (c.now < g.until) return;
+      if (g.stage === 'write') return nextMatch(c, g);
+      if (g.stage === 'vote') return result(c, g);
+      if (g.stage === 'result') return nextMatch(c, g);
+      if (g.stage === 'scores') return g.round < g.rounds ? round(c, g) : final(c, g);
+      if (g.stage === 'final') return finalVote(c, g);
+      if (g.stage === 'finalvote') return finalReveal(c, g);
+      if (g.stage === 'finalshow') return finish(c, g);
+    },
+    skip: function (c, g) { if (['write', 'vote', 'final', 'finalvote'].indexOf(g.stage) >= 0) g.until = Math.min(g.until, c.now + 300); },
+    canSkip: function (g) { return ['write', 'vote', 'final', 'finalvote'].indexOf(g.stage) >= 0; },
+    /// A computer player answers from the stock of ready-made answers, then votes like anyone else.
+    bot: function (c, g, id) {
+      var taken = [];
+      if (g.stage === 'write' && c.now - g.since > 3000 && Math.random() < .3) {
+        var open = mine(g, id).filter(function (k) { return !g.matches[k].ans[id]; });
+        if (!open.length) return false;
+        g.matches.forEach(function (x) { for (var k in x.ans) taken.push(x.ans[k]); });
+        ACT.answer(c, g, id, { k: open[0], text: suggestion(c, taken) });
+        return true;
+      }
+      if (g.stage === 'vote' && c.now - g.since > 2500 && Math.random() < .3) {
+        var x = g.matches[g.m];
+        if (x.votes[id] || id === x.a || id === x.b) return false;
+        ACT.vote(c, g, id, { side: Math.random() < .5 ? 'a' : 'b' });
+        return true;
+      }
+      if (g.stage === 'final' && !g.last.ans[id] && c.now - g.since > 3000 && Math.random() < .3) {
+        for (var k in g.last.ans) taken.push(g.last.ans[k]);
+        ACT.answer(c, g, id, { text: suggestion(c, taken) });
+        return true;
+      }
+      if (g.stage === 'finalvote' && g.last.votes[id] == null && c.now - g.since > 3000 && Math.random() < .3) {
+        var options = g.last.cards.map(function (k, i) { return i; }).filter(function (i) { return g.last.cards[i].by !== id; });
+        if (options.length) ACT.vote(c, g, id, { i: options[c.rand(options.length)] });
+        return true;
+      }
+      return false;
+    },
+    view: function (c, g, who) {
+      var o = { stage: g.stage, round: g.round, rounds: g.rounds, left: g.until - c.now, scores: g.scores, seats: g.seats, move: g.move, total: g.matches.length, m: g.m, worth: FINAL_VOTE };
+      o.span = { write: g.write * 1000, final: g.write * 1000, vote: VOTE_MS, finalvote: FINAL_VOTE_MS }[g.stage] || 0;
+      if (g.stage === 'write') o.wrote = g.seats.filter(function (id) { return mine(g, id).every(function (k) { return g.matches[k].ans[id]; }); });
+      if (g.stage === 'vote' || g.stage === 'result') {
+        var x = g.matches[g.m];
+        o.match = { prompt: x.prompt, a: x.ans[x.a] || null, b: x.ans[x.b] || null, voted: Object.keys(x.votes).length, voters: voters(c, g, x).length, jinx: !!x.jinx, forfeit: x.forfeit || null };
+        if (g.stage === 'result') { o.match.who = { a: x.a, b: x.b }; o.match.result = x.result; o.match.pool = POOL[g.round]; }
+      }
+      if (g.stage === 'final' || g.stage === 'finalvote' || g.stage === 'finalshow') {
+        o.prompt = g.last.prompt;
+        if (g.stage === 'final') o.wrote = Object.keys(g.last.ans);
+        if (g.stage === 'finalvote') { o.cards = g.last.cards.map(function (k) { return k.text; }); o.voted = Object.keys(g.last.votes); }
+        if (g.stage === 'finalshow') { o.show = g.last.show; o.showEach = FINAL_SHOW_MS; o.gone = c.now - g.since; o.worth = FINAL_VOTE; }
+      }
+      if (g.scores[who] != null) {
+        o.me = {};
+        if (g.stage === 'write') o.me.prompts = mine(g, who).map(function (k) { return { k: k, prompt: g.matches[k].prompt, answer: g.matches[k].ans[who] || null }; });
+        if (g.stage === 'vote') { var y = g.matches[g.m]; o.me.author = who === y.a || who === y.b; o.me.vote = y.votes[who] || null; }
+        if (g.stage === 'result') { var z = g.matches[g.m]; o.me.author = who === z.a || who === z.b; o.me.gained = who === z.a ? z.result.pa : who === z.b ? z.result.pb : 0; }
+        if (g.stage === 'final') o.me.answer = g.last.ans[who] || null;
+        if (g.stage === 'finalvote') { o.me.vote = g.last.votes[who] != null ? g.last.votes[who] : null; o.me.own = g.last.cards.findIndex(function (k) { return k.by === who; }); }
+      }
+      return o;
+    },
+    act: ACT
+  });
+})();

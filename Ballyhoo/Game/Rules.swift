@@ -4,9 +4,9 @@ import JavaScriptCore
 /// Runs the room and every game, which live in the `.js.txt` files. Use it from the main queue only.
 final class Rules {
     /// The room first, then each game, in the order they sit on the shelf.
-    static let scripts = ["room", "eights", "liars", "moonrise", "fictionary", "oddone"]
+    static let scripts = ["room", "eights", "liars", "moonrise", "fictionary", "oddone", "zingers"]
     /// Each game's word lists, loaded under these names.
-    static let data = ["words", "oddone"]
+    static let data = ["words", "oddone", "oddtasks", "zingers", "fakes"]
 
     private let js: JSContext
     private let room: JSValue

@@ -124,7 +124,7 @@
   };
 
   Ballyhoo.add({
-    id: 'liars', name: 'Liar\u2019s Dice', kind: 'Dice', min: 2, max: 10, minutes: '15', tagline: 'Hidden dice, big bids, and one word: Liar!',
+    id: 'liars', name: 'Liar\u2019s Dice', kind: 'Dice', min: 2, max: 10, minutes: '15', bots: true, tagline: 'Hidden dice, big bids, and one word: Liar!',
     options: [
       { k: 'dice', label: 'Dice each', values: [3, 5], names: ['3 dice (quick)', '5 dice'], v: 5 },
       { k: 'wild', label: 'Ones', values: [true, false], names: ['Ones are wild', 'Ones are ones'], v: true }
@@ -161,6 +161,11 @@
       if (g.stage === 'reveal') { o.result = g.result; o.liftFor = LIFT_MS; o.seatFor = SEAT_MS; }
       if (g.dice[who]) { o.mine = g.dice[who]; o.rolledMine = !!g.rolled[who]; }
       return o;
+    },
+    bot: function (c, g, id) {
+      if (g.stage === 'roll' && !g.rolled[id] && g.left[id]) { ACT.roll(c, g, id); return true; }
+      if (g.stage === 'bid' && current(g) === id && c.now - g.since > 900) { autoplay(c, g, id); return true; }
+      return false;
     },
     act: ACT
   });
