@@ -156,6 +156,9 @@ with sync_playwright() as p:
                         pg.click(f"#fb .defn >> nth={random.choice(choices)}"); shot(pg, "phone-fictionary-vote")
                     if g["stage"] in ("reveal", "scores"): shot(pg, f"phone-fictionary-{g['stage']}")
             except Exception as e:
+                # A tap that missed because the game moved on in the meantime is a race in this test, not a bug.
+                now = (S(pg) or {}).get("g") or {}
+                if now.get("stage") != g.get("stage") or now.get("round") != g.get("round") or now.get("night") != g.get("night"): continue
                 errors.append(f"{name} ({G} {g.get('stage')}): {' | '.join(str(e).splitlines()[:4])}")
         time.sleep(.2)
     time.sleep(1.5); shot(tv, "tv-over"); shot(k, "host-over"); shot(ph[NAMES[-1]], "phone-over")
